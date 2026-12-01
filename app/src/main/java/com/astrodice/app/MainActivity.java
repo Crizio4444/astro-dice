@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
+    private Button btnClearHistory;
     private boolean settingsOpen;
     private boolean showFavoritesOnly;
 
@@ -138,6 +139,7 @@ public class MainActivity extends Activity {
         aiSettingsArrow = findViewById(R.id.ai_settings_arrow);
         tvHistoryAll = findViewById(R.id.tv_history_all);
         tvHistoryFav = findViewById(R.id.tv_history_fav);
+        btnClearHistory = findViewById(R.id.btn_clear_history);
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -148,7 +150,7 @@ public class MainActivity extends Activity {
         switchAiEnabled.setChecked(aiEnabled());
         switchAiEnabled.setOnCheckedChangeListener((btn, checked) ->
                 sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply());
-        findViewById(R.id.btn_clear_history).setOnClickListener(v -> clearHistory());
+        btnClearHistory.setOnClickListener(v -> clearHistory());
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
         applySettingsOpen();
         findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
@@ -798,6 +800,7 @@ public class MainActivity extends Activity {
     private void applyHistoryFilter() {
         tvHistoryAll.setTextColor(showFavoritesOnly ? 0x88FFFFFF : 0xFFFFFFFF);
         tvHistoryFav.setTextColor(showFavoritesOnly ? 0xFFFFFFFF : 0x88FFFFFF);
+        btnClearHistory.setVisibility(showFavoritesOnly ? View.GONE : View.VISIBLE);
         renderHistory();
     }
 
@@ -818,6 +821,30 @@ public class MainActivity extends Activity {
             if (changed) {
                 sp.edit().putString(KEY_HISTORY, arr.toString()).apply();
                 renderHistory();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void deleteHistoryItem(String id) {
+        if (id == null) return;
+        try {
+            SharedPreferences sp = sp();
+            JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+            JSONArray next = new JSONArray();
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && id.equals(it.optString("id"))) {
+                    changed = true;
+                    continue;
+                }
+                if (it != null) next.put(it);
+            }
+            if (changed) {
+                sp.edit().putString(KEY_HISTORY, next.toString()).apply();
+                renderHistory();
+                toast("已删除该记录");
             }
         } catch (Exception ignored) {
         }
@@ -912,6 +939,11 @@ public class MainActivity extends Activity {
                 tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
                 final JSONObject openIt = it;
                 tv.setOnClickListener(v -> openHistory(openIt));
+                final String itemId = it.optString("id");
+                tv.setOnLongClickListener(v -> {
+                    deleteHistoryItem(itemId);
+                    return true;
+                });
 
                 TextView star = new TextView(this);
                 star.setText(it.optBoolean("fav", false) ? "★" : "☆");
@@ -919,7 +951,6 @@ public class MainActivity extends Activity {
                 star.setTextSize(16);
                 int starPad = dp(6);
                 star.setPadding(starPad, 0, starPad, 0);
-                final String itemId = it.optString("id");
                 star.setOnClickListener(v -> toggleFavorite(itemId));
 
                 row.addView(tv);
@@ -991,9 +1022,24 @@ public class MainActivity extends Activity {
     }
 
     private void clearHistory() {
-        sp().edit().remove(KEY_HISTORY).apply();
-        renderHistory();
-        toast("历史已清空");
+        try {
+            SharedPreferences sp = sp();
+            JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+            JSONArray next = new JSONArray();
+            int removed = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && it.optBoolean("fav", false)) {
+                    next.put(it);
+                } else {
+                    removed++;
+                }
+            }
+            sp.edit().putString(KEY_HISTORY, next.toString()).apply();
+            renderHistory();
+            toast(removed > 0 ? "已清空非收藏历史" : "没有可清空的非收藏历史");
+        } catch (Exception ignored) {
+        }
     }
 
     private int dp(int v) {
