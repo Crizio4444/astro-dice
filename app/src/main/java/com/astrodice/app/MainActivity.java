@@ -492,6 +492,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return;
         }
+        markAiRequested(historyId);
         new Thread(() -> {
             String ai = null;
             try {
@@ -865,6 +866,7 @@ public class MainActivity extends Activity {
             item.put("sign", sign);
             item.put("house", houseNum);
             item.put("fav", false);
+            item.put("ai_requested", false);
             next.put(item);
             int nonFavKept = 0;
             for (int i = 0; i < arr.length(); i++) {
@@ -886,6 +888,27 @@ public class MainActivity extends Activity {
     }
 
     // AI 解读返回后写回对应历史记录
+    private void markAiRequested(String id) {
+        if (id == null) return;
+        try {
+            SharedPreferences sp = sp();
+            JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && id.equals(it.optString("id"))) {
+                    it.put("ai_requested", true);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                sp.edit().putString(KEY_HISTORY, arr.toString()).apply();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private void updateHistoryAi(String id, String ai) {
         if (id == null || ai == null || ai.isEmpty()) return;
         try {
@@ -1013,9 +1036,10 @@ public class MainActivity extends Activity {
         }
         tvResultTitle.setText(title);
         String ai = it.optString("ai");
+        boolean aiRequested = it.optBoolean("ai_requested", false);
         if (!ai.isEmpty()) {
             tvResultBody.setText(head + ai);
-        } else if (aiEnabled() && !apiKey().isEmpty()) {
+        } else if (aiEnabled() && !apiKey().isEmpty() && !aiRequested) {
             tvResultBody.setText(head + combo + "\n\n✦ AI 综合生成中…");
             requestAiCombo(rollSeq, it.optString("id"), head, combo, planet, sign, houseNum, question);
         } else {
