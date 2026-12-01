@@ -6,7 +6,9 @@
 package com.astrodice.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -25,6 +27,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +39,8 @@ import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public class MainActivity extends Activity {
 
@@ -73,6 +78,7 @@ public class MainActivity extends Activity {
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
     private static final int HISTORY_LIMIT = 100;
+    private static final int REQUEST_CREATE_DOC = 100;
 
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
@@ -93,7 +99,7 @@ public class MainActivity extends Activity {
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
-    private Button btnClearHistory;
+    private Button btnClearHistory, btnExportFavorites;
     private boolean settingsOpen;
     private boolean showFavoritesOnly;
 
@@ -140,6 +146,7 @@ public class MainActivity extends Activity {
         tvHistoryAll = findViewById(R.id.tv_history_all);
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
+        btnExportFavorites = findViewById(R.id.btn_export_favorites);
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -151,6 +158,7 @@ public class MainActivity extends Activity {
         switchAiEnabled.setOnCheckedChangeListener((btn, checked) ->
                 sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply());
         btnClearHistory.setOnClickListener(v -> clearHistory());
+        btnExportFavorites.setOnClickListener(v -> exportFavorites());
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
         applySettingsOpen();
         findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
@@ -802,6 +810,7 @@ public class MainActivity extends Activity {
         tvHistoryAll.setTextColor(showFavoritesOnly ? 0x88FFFFFF : 0xFFFFFFFF);
         tvHistoryFav.setTextColor(showFavoritesOnly ? 0xFFFFFFFF : 0x88FFFFFF);
         btnClearHistory.setVisibility(showFavoritesOnly ? View.GONE : View.VISIBLE);
+        btnExportFavorites.setVisibility(showFavoritesOnly ? View.VISIBLE : View.GONE);
         renderHistory();
     }
 
@@ -1103,6 +1112,137 @@ public class MainActivity extends Activity {
         for (int i = 0; i < arr.length(); i++) {
             if (i > 0) sb.append("、");
             sb.append(arr.optString(i));
+        }
+        return sb.toString();
+    }
+
+    // ---------- 导出收藏为 Word (.docx) ----------
+
+    private void exportFavorites() {
+        try {
+            SharedPreferences sp = sp();
+            JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+            int favCount = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                if (arr.optJSONObject(i).optBoolean("fav", false)) favCount++;
+            }
+            if (favCount == 0) {
+                toast("没有收藏可导出");
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_favorites.docx");
+            startActivityForResult(intent, REQUEST_CREATE_DOC);
+        } catch (Exception e) {
+            toast("导出失败：" + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_CREATE_DOC || resultCode != Activity.RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                generateFavoritesDocx(out);
+                handler.post(() -> toast("收藏已导出"));
+            } catch (Exception e) {
+                handler.post(() -> toast("导出失败：" + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void generateFavoritesDocx(OutputStream out) throws Exception {
+        SharedPreferences sp = sp();
+        JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+        StringBuilder body = new StringBuilder();
+        body.append("<w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:t>")
+                .append(escapeXml("占星骰子 · 收藏记录"))
+                .append("</w:t></w:r></w:p>");
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject it = arr.optJSONObject(i);
+            if (it == null || !it.optBoolean("fav", false)) continue;
+            String title = it.optString("time") + "   " + it.optString("title");
+            String question = it.optString("question");
+            String content;
+            try {
+                String planet = it.optString("planet");
+                String sign = it.optString("sign");
+                String house = it.optString("house");
+                String head = buildHead(planet, sign, house, question);
+                String combo = ruleCombo(planet, sign, house);
+                String ai = it.optString("ai");
+                content = head + combo + (ai.isEmpty() ? "" : "\n\n【AI 综合】\n" + ai);
+            } catch (Exception e) {
+                content = it.optString("title") + "\n"
+                        + (question.isEmpty() ? "" : "问：" + question + "\n")
+                        + "（解读生成失败）";
+            }
+            body.append("<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>")
+                    .append(escapeXml(title))
+                    .append("</w:t></w:r></w:p>");
+            if (!question.isEmpty()) {
+                body.append("<w:p><w:r><w:t>")
+                        .append(escapeXml("问：" + question))
+                        .append("</w:t></w:r></w:p>");
+            }
+            for (String line : content.split("\n")) {
+                if (line.trim().isEmpty()) continue;
+                body.append("<w:p><w:r><w:t>")
+                        .append(escapeXml(line))
+                        .append("</w:t></w:r></w:p>");
+            }
+        }
+
+        String documentXml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                + "<w:body>" + body + "</w:body></w:document>";
+
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            zos.putNextEntry(new ZipEntry("[Content_Types].xml"));
+            zos.write(("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                    + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                    + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                    + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                    + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+                    + "</Types>").getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("_rels/.rels"));
+            zos.write(("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                    + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                    + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
+                    + "</Relationships>").getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("word/_rels/document.xml.rels"));
+            zos.write(("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                    + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                    + "</Relationships>").getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("word/document.xml"));
+            zos.write(documentXml.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+    }
+
+    private static String escapeXml(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&apos;"); break;
+                default: sb.append(c);
+            }
         }
         return sb.toString();
     }

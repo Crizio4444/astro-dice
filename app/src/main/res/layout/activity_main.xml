@@ -398,6 +398,16 @@
                 android:text="清空"
                 android:textColor="#88FFFFFF"
                 android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btn_export_favorites"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@android:color/transparent"
+                android:text="导出收藏"
+                android:textColor="#88FFFFFF"
+                android:textSize="13sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
