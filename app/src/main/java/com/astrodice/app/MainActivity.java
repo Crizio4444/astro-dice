@@ -866,8 +866,16 @@ public class MainActivity extends Activity {
             item.put("house", houseNum);
             item.put("fav", false);
             next.put(item);
-            for (int i = 0; i < arr.length() && i < HISTORY_LIMIT - 1; i++) {
-                next.put(arr.get(i));
+            int nonFavKept = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject old = arr.optJSONObject(i);
+                if (old == null) continue;
+                if (old.optBoolean("fav", false)) {
+                    next.put(old);
+                } else if (nonFavKept < HISTORY_LIMIT - 1) {
+                    next.put(old);
+                    nonFavKept++;
+                }
             }
             sp.edit().putString(KEY_HISTORY, next.toString()).apply();
             renderHistory();
