@@ -6,6 +6,7 @@
 package com.astrodice.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -15,6 +16,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -38,7 +40,9 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -112,6 +116,7 @@ public class MainActivity extends Activity {
     private int[][] aspectDegreeMatrix;                 // [星座序][宫位-1] → 度数
     private boolean rolling = false;
     private long rollDeadline;
+    private Set<String> pendingExportIds;
     private long shuffleDelay = 70;
     private long rollSeq;
     private String finalPlanet, finalSign, finalHouseNum;
@@ -1122,21 +1127,68 @@ public class MainActivity extends Activity {
         try {
             SharedPreferences sp = sp();
             JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
-            int favCount = 0;
+            JSONArray favs = new JSONArray();
             for (int i = 0; i < arr.length(); i++) {
-                if (arr.optJSONObject(i).optBoolean("fav", false)) favCount++;
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && it.optBoolean("fav", false)) favs.put(it);
             }
-            if (favCount == 0) {
+            if (favs.length() == 0) {
                 toast("没有收藏可导出");
                 return;
             }
-            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-            intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_favorites.docx");
-            startActivityForResult(intent, REQUEST_CREATE_DOC);
+            showExportSelectionDialog(favs);
         } catch (Exception e) {
             toast("导出失败：" + e.getMessage());
         }
+    }
+
+    private void showExportSelectionDialog(JSONArray favs) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(16);
+        container.setPadding(pad, pad, pad, pad);
+        final Set<String> selected = new HashSet<>();
+        final CheckBox[] boxes = new CheckBox[favs.length()];
+        for (int i = 0; i < favs.length(); i++) {
+            JSONObject it = favs.optJSONObject(i);
+            if (it == null) continue;
+            CheckBox cb = new CheckBox(this);
+            cb.setTextColor(0xDDFFFFFF);
+            cb.setText(it.optString("time") + "   " + it.optString("title"));
+            final String id = it.optString("id");
+            cb.setChecked(true);
+            selected.add(id);
+            cb.setOnCheckedChangeListener((btn, checked) -> {
+                if (checked) selected.add(id);
+                else selected.remove(id);
+            });
+            boxes[i] = cb;
+            container.addView(cb);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(container);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("选择要导出的收藏")
+                .setView(scroll)
+                .setPositiveButton("导出", (d, which) -> {
+                    if (selected.isEmpty()) {
+                        toast("未选择任何收藏");
+                        return;
+                    }
+                    pendingExportIds = selected;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+                    intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_favorites.docx");
+                    startActivityForResult(intent, REQUEST_CREATE_DOC);
+                })
+                .setNegativeButton("取消", null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFFFFFFF);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xBBFFFFFF);
+        });
+        dialog.show();
     }
 
     @Override
@@ -1147,15 +1199,17 @@ public class MainActivity extends Activity {
         if (uri == null) return;
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                generateFavoritesDocx(out);
+                generateFavoritesDocx(out, pendingExportIds);
                 handler.post(() -> toast("收藏已导出"));
             } catch (Exception e) {
                 handler.post(() -> toast("导出失败：" + e.getMessage()));
+            } finally {
+                pendingExportIds = null;
             }
         }).start();
     }
 
-    private void generateFavoritesDocx(OutputStream out) throws Exception {
+    private void generateFavoritesDocx(OutputStream out, Set<String> ids) throws Exception {
         SharedPreferences sp = sp();
         JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
         StringBuilder body = new StringBuilder();
@@ -1165,6 +1219,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < arr.length(); i++) {
             JSONObject it = arr.optJSONObject(i);
             if (it == null || !it.optBoolean("fav", false)) continue;
+            if (ids != null && !ids.contains(it.optString("id"))) continue;
             String title = it.optString("time") + "   " + it.optString("title");
             String question = it.optString("question");
             String content;
