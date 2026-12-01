@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -70,6 +71,7 @@ public class MainActivity extends Activity {
     private static final String KEY_API_MODEL = "api_model";
     private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
     private static final String KEY_AI_ENABLED = "ai_enabled";
+    private static final String KEY_HISTORY_FILTER = "history_filter";
     private static final int HISTORY_LIMIT = 100;
 
     private final Random random = new Random();
@@ -90,7 +92,9 @@ public class MainActivity extends Activity {
     private TextView tvApiStatus;
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
+    private TextView tvHistoryAll, tvHistoryFav;
     private boolean settingsOpen;
+    private boolean showFavoritesOnly;
 
     private JSONObject rules;
     // 解读引擎缓存：loadRules() 校验通过后一次性构建
@@ -132,6 +136,8 @@ public class MainActivity extends Activity {
         tvApiStatus = findViewById(R.id.tv_api_status);
         aiSettingsBody = findViewById(R.id.ai_settings_body);
         aiSettingsArrow = findViewById(R.id.ai_settings_arrow);
+        tvHistoryAll = findViewById(R.id.tv_history_all);
+        tvHistoryFav = findViewById(R.id.tv_history_fav);
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -154,6 +160,11 @@ public class MainActivity extends Activity {
         etApiBase.setText(apiBase());
         etApiKey.setText(apiKey());
         etApiModel.setText(apiModel());
+
+        showFavoritesOnly = sp().getBoolean(KEY_HISTORY_FILTER, false);
+        tvHistoryAll.setOnClickListener(v -> setHistoryFilter(false));
+        tvHistoryFav.setOnClickListener(v -> setHistoryFilter(true));
+        applyHistoryFilter();
 
         loadRules();
         renderHistory();
@@ -379,9 +390,9 @@ public class MainActivity extends Activity {
         return k == null ? "" : k.trim();
     }
 
-    // AI 解读总开关：关闭后掷骰只出本地规则综合，不再请求 AI
+    // AI 解读总开关：默认关闭，首次安装只出本地规则综合，不再请求 AI
     private boolean aiEnabled() {
-        return sp().getBoolean(KEY_AI_ENABLED, true);
+        return sp().getBoolean(KEY_AI_ENABLED, false);
     }
 
     private String apiModel() {
@@ -778,6 +789,40 @@ public class MainActivity extends Activity {
 
     // ---------- 历史记录 ----------
 
+    private void setHistoryFilter(boolean favoritesOnly) {
+        showFavoritesOnly = favoritesOnly;
+        sp().edit().putBoolean(KEY_HISTORY_FILTER, favoritesOnly).apply();
+        applyHistoryFilter();
+    }
+
+    private void applyHistoryFilter() {
+        tvHistoryAll.setTextColor(showFavoritesOnly ? 0x88FFFFFF : 0xFFFFFFFF);
+        tvHistoryFav.setTextColor(showFavoritesOnly ? 0xFFFFFFFF : 0x88FFFFFF);
+        renderHistory();
+    }
+
+    private void toggleFavorite(String id) {
+        if (id == null) return;
+        try {
+            SharedPreferences sp = sp();
+            JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && id.equals(it.optString("id"))) {
+                    it.put("fav", !it.optBoolean("fav", false));
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                sp.edit().putString(KEY_HISTORY, arr.toString()).apply();
+                renderHistory();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private String addHistory(String planet, String sign, String houseNum, String question) {
         try {
             SharedPreferences sp = sp();
@@ -792,6 +837,7 @@ public class MainActivity extends Activity {
             item.put("planet", planet);
             item.put("sign", sign);
             item.put("house", houseNum);
+            item.put("fav", false);
             next.put(item);
             for (int i = 0; i < arr.length() && i < HISTORY_LIMIT - 1; i++) {
                 next.put(arr.get(i));
@@ -832,15 +878,29 @@ public class MainActivity extends Activity {
         try {
             SharedPreferences sp = sp();
             JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
-            if (arr.length() == 0) {
+            boolean hasAny = false;
+            for (int i = 0; i < arr.length(); i++) {
+                if (showFavoritesOnly && !arr.optJSONObject(i).optBoolean("fav", false)) continue;
+                hasAny = true;
+                break;
+            }
+            if (arr.length() == 0 || !hasAny) {
                 TextView empty = new TextView(this);
-                empty.setText("还没有记录");
+                empty.setText(showFavoritesOnly ? "还没有收藏" : "还没有记录");
                 empty.setTextColor(0x88FFFFFF);
                 historyList.addView(empty);
                 return;
             }
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject it = arr.getJSONObject(i);
+                if (showFavoritesOnly && !it.optBoolean("fav", false)) continue;
+
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                int padV = dp(8);
+                row.setPadding(0, padV, 0, padV);
+
                 TextView tv = new TextView(this);
                 String q = it.optString("question");
                 String line = it.optString("time") + "   " + it.optString("title");
@@ -849,10 +909,22 @@ public class MainActivity extends Activity {
                 tv.setText(line);
                 tv.setTextColor(0xDDFFFFFF);
                 tv.setTextSize(13);
-                int padV = dp(8);
-                tv.setPadding(0, padV, 0, padV);
-                tv.setOnClickListener(v -> openHistory(it));
-                historyList.addView(tv);
+                tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                final JSONObject openIt = it;
+                tv.setOnClickListener(v -> openHistory(openIt));
+
+                TextView star = new TextView(this);
+                star.setText(it.optBoolean("fav", false) ? "★" : "☆");
+                star.setTextColor(0xBBFFFFFF);
+                star.setTextSize(16);
+                int starPad = dp(6);
+                star.setPadding(starPad, 0, starPad, 0);
+                final String itemId = it.optString("id");
+                star.setOnClickListener(v -> toggleFavorite(itemId));
+
+                row.addView(tv);
+                row.addView(star);
+                historyList.addView(row);
                 View div = new View(this);
                 div.setBackgroundColor(0x22FFFFFF);
                 historyList.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
