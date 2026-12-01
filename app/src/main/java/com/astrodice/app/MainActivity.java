@@ -103,7 +103,9 @@ public class MainActivity extends Activity {
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
-    private Button btnClearHistory, btnExportFavorites;
+    private Button btnClearHistory, btnExportFavorites, btnInterpret;
+    private String currentHistoryId, currentHead, currentCombo;
+    private String currentPlanet, currentSign, currentHouse, currentQuestion;
     private boolean settingsOpen;
     private boolean showFavoritesOnly;
 
@@ -152,6 +154,7 @@ public class MainActivity extends Activity {
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
+        btnInterpret = findViewById(R.id.btn_interpret);
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -164,6 +167,7 @@ public class MainActivity extends Activity {
                 sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply());
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
+        btnInterpret.setOnClickListener(v -> interpretCurrent());
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
         applySettingsOpen();
         findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
@@ -254,7 +258,42 @@ public class MainActivity extends Activity {
         tvResultBody.setText(head + combo + (ai ? "\n\n✦ AI 综合生成中…" : ""));
         resultCard.setVisibility(View.VISIBLE);
         String historyId = addHistory(planet, sign, houseNum, question);
+        cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
+        updateInterpretButton(false, false);
         if (ai) requestAiCombo(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
+    }
+
+    private void cacheCurrentResult(String historyId, String head, String combo,
+                                    String planet, String sign, String houseNum, String question) {
+        this.currentHistoryId = historyId;
+        this.currentHead = head;
+        this.currentCombo = combo;
+        this.currentPlanet = planet;
+        this.currentSign = sign;
+        this.currentHouse = houseNum;
+        this.currentQuestion = question;
+    }
+
+    private void updateInterpretButton(boolean aiTextPresent, boolean aiRequested) {
+        boolean canAuto = aiEnabled() && !apiKey().isEmpty();
+        boolean show = !aiTextPresent && !aiRequested && !canAuto;
+        btnInterpret.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void interpretCurrent() {
+        if (!aiEnabled()) {
+            toast("请先在 AI 设置中启用 AI 解读");
+            return;
+        }
+        if (apiKey().isEmpty()) {
+            toast("请先在 AI 设置中配置 API Key");
+            return;
+        }
+        if (currentHistoryId == null || currentHead == null || currentCombo == null) return;
+        btnInterpret.setVisibility(View.GONE);
+        tvResultBody.setText(currentHead + currentCombo + "\n\n✦ AI 综合生成中…");
+        requestAiCombo(rollSeq, currentHistoryId, currentHead, currentCombo,
+                currentPlanet, currentSign, currentHouse, currentQuestion);
     }
 
     // ---------- 解读（本地规则） ----------
@@ -524,6 +563,7 @@ public class MainActivity extends Activity {
                 } else {
                     tvResultBody.setText(head + reference + "\n\n（AI 解读不可用，以上为本地规则综合）");
                 }
+                updateInterpretButton(result != null && !result.isEmpty(), true);
             });
         }).start();
     }
@@ -1051,14 +1091,17 @@ public class MainActivity extends Activity {
         tvResultTitle.setText(title);
         String ai = it.optString("ai");
         boolean aiRequested = it.optBoolean("ai_requested", false);
+        String historyId = it.optString("id");
+        cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         if (!ai.isEmpty()) {
             tvResultBody.setText(head + ai);
         } else if (aiEnabled() && !apiKey().isEmpty() && !aiRequested) {
             tvResultBody.setText(head + combo + "\n\n✦ AI 综合生成中…");
-            requestAiCombo(rollSeq, it.optString("id"), head, combo, planet, sign, houseNum, question);
+            requestAiCombo(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
         } else {
             tvResultBody.setText(head + combo);
         }
+        updateInterpretButton(!ai.isEmpty(), aiRequested);
         resultCard.setVisibility(View.VISIBLE);
         scrollToResult();
     }
