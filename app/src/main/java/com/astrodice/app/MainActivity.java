@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     private static final String AI_SYSTEM =
             "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
                     + "综合段必须以「行星在星座，落于第N宫」起句，把三颗骰子的意象融成一条河的叙事，"
-                    + "语气简净如断语，结尾给出一句宜/忌建议，共100~180字，只输出解读正文。";
+                    + "语气简净如断语，结尾给出一句宜/忌建议，共100~180字，只输出解读正文。请用中文回复。";
     private static final String DEFAULT_API_BASE = "https://api.moonshot.cn/v1";
 
     private static final String PREFS = "astro_dice_prefs";
@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
     private Button btnClearHistory, btnExportFavorites, btnInterpret;
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
+    private boolean currentAiTextPresent, currentAiRequested;
     private boolean settingsOpen;
     private boolean showFavoritesOnly;
 
@@ -163,8 +164,10 @@ public class MainActivity extends Activity {
         });
         btnTestApi.setOnClickListener(v -> testApi());
         switchAiEnabled.setChecked(aiEnabled());
-        switchAiEnabled.setOnCheckedChangeListener((btn, checked) ->
-                sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply());
+        switchAiEnabled.setOnCheckedChangeListener((btn, checked) -> {
+            sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply();
+            updateInterpretButton(currentAiTextPresent, currentAiRequested);
+        });
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
         btnInterpret.setOnClickListener(v -> interpretCurrent());
@@ -259,6 +262,8 @@ public class MainActivity extends Activity {
         resultCard.setVisibility(View.VISIBLE);
         String historyId = addHistory(planet, sign, houseNum, question);
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
+        currentAiTextPresent = false;
+        currentAiRequested = false;
         updateInterpretButton(false, false);
         if (ai) requestAiCombo(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
     }
@@ -275,8 +280,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateInterpretButton(boolean aiTextPresent, boolean aiRequested) {
-        boolean canAuto = aiEnabled() && !apiKey().isEmpty();
-        boolean show = !aiTextPresent && !aiRequested && !canAuto;
+        boolean show = aiEnabled() && apiKey().isEmpty() && !aiTextPresent && !aiRequested;
         btnInterpret.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
@@ -291,6 +295,7 @@ public class MainActivity extends Activity {
         }
         if (currentHistoryId == null || currentHead == null || currentCombo == null) return;
         btnInterpret.setVisibility(View.GONE);
+        currentAiRequested = true;
         tvResultBody.setText(currentHead + currentCombo + "\n\n✦ AI 综合生成中…");
         requestAiCombo(rollSeq, currentHistoryId, currentHead, currentCombo,
                 currentPlanet, currentSign, currentHouse, currentQuestion);
@@ -545,6 +550,7 @@ public class MainActivity extends Activity {
             return;
         }
         markAiRequested(historyId);
+        currentAiRequested = true;
         new Thread(() -> {
             String ai = null;
             try {
@@ -557,13 +563,14 @@ public class MainActivity extends Activity {
             final String result = ai == null ? null : ai.trim();
             handler.post(() -> {
                 if (seq != rollSeq) return;
-                if (result != null && !result.isEmpty()) {
+                currentAiTextPresent = result != null && !result.isEmpty();
+                if (currentAiTextPresent) {
                     tvResultBody.setText(head + result);
                     updateHistoryAi(historyId, result);
                 } else {
                     tvResultBody.setText(head + reference + "\n\n（AI 解读不可用，以上为本地规则综合）");
                 }
-                updateInterpretButton(result != null && !result.isEmpty(), true);
+                updateInterpretButton(currentAiTextPresent, currentAiRequested);
             });
         }).start();
     }
@@ -992,9 +999,12 @@ public class MainActivity extends Activity {
             JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
             boolean hasAny = false;
             for (int i = 0; i < arr.length(); i++) {
-                if (showFavoritesOnly && !arr.optJSONObject(i).optBoolean("fav", false)) continue;
-                hasAny = true;
-                break;
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj == null) continue;
+                if (obj.optBoolean("fav", false) == showFavoritesOnly) {
+                    hasAny = true;
+                    break;
+                }
             }
             if (arr.length() == 0 || !hasAny) {
                 TextView empty = new TextView(this);
@@ -1004,8 +1014,9 @@ public class MainActivity extends Activity {
                 return;
             }
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject it = arr.getJSONObject(i);
-                if (showFavoritesOnly && !it.optBoolean("fav", false)) continue;
+                JSONObject it = arr.optJSONObject(i);
+                if (it == null) continue;
+                if (it.optBoolean("fav", false) != showFavoritesOnly) continue;
 
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1026,7 +1037,12 @@ public class MainActivity extends Activity {
                 tv.setOnClickListener(v -> openHistory(openIt));
                 final String itemId = it.optString("id");
                 tv.setOnLongClickListener(v -> {
-                    deleteHistoryItem(itemId);
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("删除记录")
+                            .setMessage("确定要删除这条记录吗？")
+                            .setPositiveButton("确定", (d, which) -> deleteHistoryItem(itemId))
+                            .setNegativeButton("取消", null)
+                            .show();
                     return true;
                 });
 
@@ -1093,7 +1109,9 @@ public class MainActivity extends Activity {
         boolean aiRequested = it.optBoolean("ai_requested", false);
         String historyId = it.optString("id");
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
-        if (!ai.isEmpty()) {
+        currentAiTextPresent = !ai.isEmpty();
+        currentAiRequested = aiRequested;
+        if (currentAiTextPresent) {
             tvResultBody.setText(head + ai);
         } else if (aiEnabled() && !apiKey().isEmpty() && !aiRequested) {
             tvResultBody.setText(head + combo + "\n\n✦ AI 综合生成中…");
@@ -1101,7 +1119,7 @@ public class MainActivity extends Activity {
         } else {
             tvResultBody.setText(head + combo);
         }
-        updateInterpretButton(!ai.isEmpty(), aiRequested);
+        updateInterpretButton(currentAiTextPresent, currentAiRequested);
         resultCard.setVisibility(View.VISIBLE);
         scrollToResult();
     }
