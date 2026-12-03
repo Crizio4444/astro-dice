@@ -1208,6 +1208,25 @@ public class MainActivity extends Activity {
         container.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
         container.setPadding(pad, pad, pad, pad);
+
+        TextView label = new TextView(this);
+        label.setText("文件名");
+        label.setTextColor(0xBBFFFFFF);
+        label.setTextSize(13);
+        container.addView(label);
+
+        EditText etFileName = new EditText(this);
+        etFileName.setText("astro_dice_favorites.docx");
+        etFileName.setTextColor(0xFFFFFFFF);
+        etFileName.setTextSize(14);
+        etFileName.setPadding(dp(10), dp(10), dp(10), dp(10));
+        etFileName.setBackgroundResource(R.drawable.card_bg);
+        container.addView(etFileName);
+
+        View gap = new View(this);
+        gap.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(12)));
+        container.addView(gap);
+
         final Set<String> selected = new HashSet<>();
         final CheckBox[] boxes = new CheckBox[favs.length()];
         for (int i = 0; i < favs.length(); i++) {
@@ -1238,9 +1257,11 @@ public class MainActivity extends Activity {
                         return;
                     }
                     pendingExportIds = selected;
+                    String fileName = etFileName.getText().toString().trim();
+                    if (fileName.isEmpty()) fileName = "astro_dice_favorites.docx";
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     intent.setType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-                    intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_favorites.docx");
+                    intent.putExtra(Intent.EXTRA_TITLE, fileName);
                     startActivityForResult(intent, REQUEST_CREATE_DOC);
                 })
                 .setNegativeButton("取消", null)
@@ -1261,13 +1282,27 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                 generateFavoritesDocx(out, pendingExportIds);
-                handler.post(() -> toast("收藏已导出"));
+                handler.post(() -> {
+                    toast("收藏已导出");
+                    openDocxForEdit(uri);
+                });
             } catch (Exception e) {
                 handler.post(() -> toast("导出失败：" + e.getMessage()));
             } finally {
                 pendingExportIds = null;
             }
         }).start();
+    }
+
+    private void openDocxForEdit(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            toast("未找到可编辑 Word 的应用");
+        }
     }
 
     private void generateFavoritesDocx(OutputStream out, Set<String> ids) throws Exception {
