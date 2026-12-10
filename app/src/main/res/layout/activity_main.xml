@@ -380,7 +380,7 @@
                 android:layout_height="wrap_content"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
-                android:text="全部"
+                android:text="历史"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp" />
 

@@ -1,0 +1,151 @@
+/*
+ * 占星骰子 AstroDice — AI 客户端
+ * Copyright (c) 2026 Criz
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package com.astrodice.app;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+public class AiClient {
+
+    public static final String DEFAULT_API_BASE = "https://api.moonshot.cn/v1";
+
+    private static final String AI_SYSTEM =
+            "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
+                    + "综合段必须以「行星在星座，落于第N宫」起句，把三颗骰子的意象融成一条河的叙事，"
+                    + "语气简净如断语，结尾给出一句宜/忌建议，共100~180字，只输出解读正文。请用中文回复。";
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    public interface Callback {
+        void onResult(String text);
+        void onError(String error);
+    }
+
+    public int listModels(String base, String key) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(normalizeBase(base) + "/models").openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(20000);
+        c.setRequestProperty("Authorization", "Bearer " + key);
+        String resp;
+        try {
+            resp = readAll(c.getInputStream());
+        } catch (Exception e) {
+            throw new Exception("无法获取模型列表（" + c.getResponseCode() + "）：" + readError(c));
+        }
+        return new JSONObject(resp).optJSONArray("data").length();
+    }
+
+    public void pingChat(String base, String key, String model) throws Exception {
+        JSONObject usr = new JSONObject().put("role", "user").put("content", "回复：ok");
+        JSONArray messages = new JSONArray().put(usr);
+        JSONObject payload = new JSONObject()
+                .put("model", model)
+                .put("messages", messages)
+                .put("max_tokens", 8)
+                .put("thinking", new JSONObject().put("type", "disabled"));
+        JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key, payload);
+        if (resp.optJSONArray("choices") == null || resp.optJSONArray("choices").length() == 0) {
+            throw new Exception("模型 " + model + " 未返回内容");
+        }
+    }
+
+    public void chat(String base, String key, String model, String userPrompt, Callback callback) {
+        new Thread(() -> {
+            try {
+                JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key,
+                        chatPayload(model, userPrompt, 400));
+                String content = resp.getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content");
+                handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
+            } catch (Exception e) {
+                handler.post(() -> callback.onError(e.getMessage()));
+            }
+        }).start();
+    }
+
+    public static String normalizeBase(String base) {
+        if (base == null || base.trim().isEmpty()) return DEFAULT_API_BASE;
+        String b = base.trim();
+        while (b.endsWith("/")) b = b.substring(0, b.length() - 1);
+        return b;
+    }
+
+    private static JSONObject chatPayload(String model, String userPrompt, int maxTokens) throws Exception {
+        JSONObject sys = new JSONObject().put("role", "system").put("content", AI_SYSTEM);
+        JSONObject usr = new JSONObject().put("role", "user").put("content", userPrompt);
+        JSONArray messages = new JSONArray().put(sys).put(usr);
+        return new JSONObject()
+                .put("model", model)
+                .put("messages", messages)
+                .put("max_tokens", maxTokens)
+                .put("thinking", new JSONObject().put("type", "disabled"));
+    }
+
+    private static JSONObject postJson(String url, String key, JSONObject payload) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(25000);
+        c.setRequestProperty("Authorization", "Bearer " + key);
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        c.setDoOutput(true);
+        try (OutputStream os = c.getOutputStream()) {
+            os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        String resp;
+        try {
+            resp = readAll(c.getInputStream());
+        } catch (Exception e) {
+            throw new Exception(readError(c));
+        }
+        return new JSONObject(resp);
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream is = in) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) != -1) out.write(buf, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    private static String readError(HttpURLConnection c) {
+        int code = -1;
+        try {
+            code = c.getResponseCode();
+        } catch (Exception ignored) {
+        }
+        try {
+            InputStream es = c.getErrorStream();
+            if (es == null) return "HTTP " + code;
+            String body = readAll(es);
+            try {
+                JSONObject j = new JSONObject(body);
+                String msg = j.optJSONObject("error") != null
+                        ? j.optJSONObject("error").optString("message", body)
+                        : body;
+                return "HTTP " + code + "：" + msg;
+            } catch (Exception e) {
+                return "HTTP " + code + "：" + body;
+            }
+        } catch (Exception e) {
+            return "HTTP " + code;
+        }
+    }
+}

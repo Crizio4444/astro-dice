@@ -1,0 +1,438 @@
+/*
+ * 占星骰子 AstroDice — 规则引擎
+ * Copyright (c) 2026 Criz
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package com.astrodice.app;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+public class RulesEngine {
+
+    public static final String[] PLANETS = {
+            "太阳", "月亮", "水星", "金星", "火星", "木星",
+            "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
+    };
+    public static final String[] SIGNS = {
+            "白羊座", "金牛座", "双子座", "巨蟹座", "狮子座", "处女座",
+            "天秤座", "天蝎座", "射手座", "摩羯座", "水瓶座", "双鱼座"
+    };
+    public static final int HOUSE_COUNT = 12;
+
+    private static final String[] ASPECT_NAMES =
+            {"合相", "邻宫", "六合", "刑", "拱", "梅花", "冲", "梅花", "拱", "刑", "六合", "邻宫"};
+
+    private final Context context;
+    private JSONObject rules;
+    private String loadError;
+    private Map<String, JSONObject> planetMap, signMap, houseMap;
+    private Map<String, Integer> planetIndex, signIndex;
+    private Map<String, String> dignityMatrix;
+    private String[][] aspectNameMatrix;
+    private int[][] aspectDegreeMatrix;
+
+    public RulesEngine(Context context) {
+        this.context = context;
+    }
+
+    public boolean isLoaded() {
+        return rules != null;
+    }
+
+    public JSONObject rules() {
+        return rules;
+    }
+
+    public void load() {
+        String json = null;
+        try {
+            json = readAll(context.getAssets().open("rules.json"));
+        } catch (Exception ignored) {
+        }
+        if (json != null) {
+            try {
+                rules = new JSONObject(json);
+                buildCache();
+                return;
+            } catch (Exception e) {
+                loadError = "规则文件无效（" + e.getMessage() + "），已使用内置简版规则";
+            }
+        } else {
+            loadError = "规则文件缺失，已使用内置简版规则";
+        }
+        rules = fallbackRules();
+        try {
+            buildCache();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public String getLoadError() {
+        return loadError;
+    }
+
+    // ---------- 解读（本地规则） ----------
+
+    public String buildHead(String planet, String sign, String houseNum, String question) throws Exception {
+        String tpl = rules.getString("template");
+        int cut = tpl.indexOf("{combo}");
+        String head = fill(cut >= 0 ? tpl.substring(0, cut) : tpl, planet, sign, houseNum, question);
+        if (cut < 0) head += "\n\n";
+        return head;
+    }
+
+    public String ruleCombo(String planet, String sign, String houseNum) throws Exception {
+        JSONObject p = planetMap.get(planet);
+        JSONObject s = signMap.get(sign);
+        JSONObject h = houseMap.get(houseNum);
+        if (p == null || s == null || h == null) {
+            throw new Exception("rules.json 缺少骰面条目：" + planet + "/" + sign + "/第" + houseNum + "宫");
+        }
+        String key = planet + "|" + sign + "|" + houseNum + "宫";
+        JSONObject ov = rules.optJSONObject("overrides");
+        if (ov != null && ov.has(key)) return ov.getString(key);
+        String pKw = p.optString("kw", joinKeywords(p.optJSONArray("keywords")));
+        String sKw = s.optString("kw", "");
+        String hKw = h.optString("kw", "");
+        String noteD = dignityNote(dignityStatus(planet, sign));
+        String noteA = aspectNote(aspectName(sign, Integer.parseInt(houseNum)));
+        return "「" + planet + "」在" + sign + "，落于第" + houseNum + "宫——"
+                + pKw + "之流，" + sKw + "而往，归于" + hKw + "。" + noteD + noteA;
+    }
+
+    public String dignityLine(String planet, String sign) {
+        String st = dignityStatus(planet, sign);
+        return planet + "在" + sign + "：" + st + "——" + dignityNote(st);
+    }
+
+    public String aspectLine(String sign, int house) {
+        String name = aspectName(sign, house);
+        return sign + "与第" + house + "宫成" + name + "（" + aspectDegree(sign, house) + "°）：" + aspectNote(name);
+    }
+
+    public String buildAiPrompt(String planet, String sign, String houseNum, String question, String reference) throws Exception {
+        JSONObject p = planetMap.get(planet);
+        JSONObject s = signMap.get(sign);
+        JSONObject h = houseMap.get(houseNum);
+        if (p == null || s == null || h == null) {
+            throw new Exception("rules.json 缺少骰面条目：" + planet + "/" + sign + "/第" + houseNum + "宫");
+        }
+        StringBuilder sb = new StringBuilder();
+        if (!question.isEmpty()) sb.append("问：").append(question).append('\n');
+        sb.append("【骰面】").append(planet).append(" · ").append(sign).append(" · 第").append(houseNum).append("宫\n");
+        sb.append("【关键词】").append(p.optString("kw", "")).append(" · ")
+                .append(s.optString("kw", "")).append(" · ").append(h.optString("kw", "")).append('\n');
+        sb.append("【水性】").append(planet).append("——");
+        String water = p.optString("water", "");
+        sb.append(water.isEmpty() ? p.optString("core", "") : water).append('\n');
+        sb.append("【流法】").append(sign).append("（").append(s.optString("element", ""))
+                .append("·").append(s.optString("mode", "")).append("），流水")
+                .append(s.optString("phase", "")).append("：").append(s.optString("style", "")).append('\n');
+        sb.append("【归处】").append(h.optString("name", "")).append("，流水")
+                .append(h.optString("phase", "")).append("：").append(h.optString("domain", "")).append('\n');
+        sb.append("【庙旺】").append(dignityLine(planet, sign)).append('\n');
+        sb.append("【相位】").append(aspectLine(sign, Integer.parseInt(houseNum))).append('\n');
+        sb.append("【参考断语】").append(reference);
+        return sb.toString();
+    }
+
+    public JSONObject planet(String name) {
+        return planetMap.get(name);
+    }
+
+    public JSONObject sign(String name) {
+        return signMap.get(name);
+    }
+
+    public JSONObject house(String num) {
+        return houseMap.get(num);
+    }
+
+    // ---------- 内部方法 ----------
+
+    private String fill(String tpl, String planet, String sign, String houseNum, String question) throws Exception {
+        JSONObject p = planetMap.get(planet);
+        JSONObject s = signMap.get(sign);
+        JSONObject h = houseMap.get(houseNum);
+        if (p == null || s == null || h == null) {
+            throw new Exception("rules.json 缺少骰面条目：" + planet + "/" + sign + "/第" + houseNum + "宫");
+        }
+        int house = Integer.parseInt(houseNum);
+        return tpl
+                .replace("{question}", question.isEmpty() ? "" : "问：" + question + "\n\n")
+                .replace("{planet}", planet)
+                .replace("{planet_core}", p.optString("core", ""))
+                .replace("{planet_water}", p.optString("water", ""))
+                .replace("{planet_keywords}", joinKeywords(p.optJSONArray("keywords")))
+                .replace("{planet_kw}", p.optString("kw", joinKeywords(p.optJSONArray("keywords"))))
+                .replace("{sign}", sign)
+                .replace("{sign_element}", s.optString("element", ""))
+                .replace("{sign_mode}", s.optString("mode", ""))
+                .replace("{sign_style}", s.optString("style", ""))
+                .replace("{sign_phase}", s.optString("phase", ""))
+                .replace("{sign_kw}", s.optString("kw", ""))
+                .replace("{house}", houseNum)
+                .replace("{house_name}", h.optString("name", ""))
+                .replace("{house_domain}", h.optString("domain", ""))
+                .replace("{house_phase}", h.optString("phase", ""))
+                .replace("{house_kw}", h.optString("kw", ""))
+                .replace("{dignity}", dignityLine(planet, sign))
+                .replace("{aspect}", aspectLine(sign, house));
+    }
+
+    private String dignityStatus(String planet, String sign) {
+        String st = dignityMatrix.get(planet + "|" + sign);
+        return st == null ? "平" : st;
+    }
+
+    private String computeDignity(String planet, String sign) {
+        JSONObject dignity = rules.optJSONObject("dignity");
+        if (dignity == null) return "平";
+        JSONObject d = dignity.optJSONObject(planet);
+        if (d == null) return "平";
+        if (hasString(d.optJSONArray("domicile"), sign)) return "入庙";
+        if (sign.equals(d.optString("exaltation", ""))) return "擢升";
+        if (hasString(d.optJSONArray("detriment"), sign)) return "失势";
+        if (sign.equals(d.optString("fall", ""))) return "落陷";
+        return "平";
+    }
+
+    private String dignityNote(String st) {
+        JSONObject notes = rules.optJSONObject("dignityNotes");
+        String note = notes == null ? "" : notes.optString(st, "");
+        return note.isEmpty() ? defaultDignityNote(st) : note;
+    }
+
+    private static String defaultDignityNote(String st) {
+        if ("入庙".equals(st)) return "得势：水在自家河道，助力天然，放手去流。";
+        if ("擢升".equals(st)) return "得势：水被高高托起，势能正盛，宜乘势而上。";
+        if ("失势".equals(st)) return "受制：水入陌生河床，处处别扭，宜减速慎行。";
+        if ("落陷".equals(st)) return "受制：水势低徊无力，先固本蓄力，勿强求。";
+        return "无奇：水性如常，顺逆皆看流法与归处的配合。";
+    }
+
+    private String aspectName(String sign, int house) {
+        Integer si = signIndex.get(sign);
+        return aspectNameMatrix[si == null ? indexOf(SIGNS, sign) : si][house - 1];
+    }
+
+    private int aspectDegree(String sign, int house) {
+        Integer si = signIndex.get(sign);
+        return aspectDegreeMatrix[si == null ? indexOf(SIGNS, sign) : si][house - 1];
+    }
+
+    private String aspectNote(String name) {
+        JSONObject notes = rules.optJSONObject("aspectNotes");
+        String note = notes == null ? "" : notes.optString(name, "");
+        return note.isEmpty() ? defaultAspectNote(name) : note;
+    }
+
+    private static String defaultAspectNote(String name) {
+        if ("合相".equals(name)) return "同位共振：流法与归处同境，现路即去路，一顺百顺。";
+        if ("邻宫".equals(name)) return "相邻相承：只差一境，顺势微调即达。";
+        if ("六合".equals(name)) return "六合相扶：来去相就，水到渠成。";
+        if ("刑".equals(name)) return "刑克相顶：流法与归处相别，过程有摩擦，宜绕行缓图。";
+        if ("拱".equals(name)) return "拱照同气：流法与归处相和，来去皆顺。";
+        if ("冲".equals(name)) return "对冲相张：流法与归处正对，张力最大，成在破立之间的平衡。";
+        return "梅花相错：流法与归处错开半境，需调整适应，勿硬拧。";
+    }
+
+    // ---------- 缓存与校验 ----------
+
+    private void buildCache() throws Exception {
+        JSONObject planets = rules.optJSONObject("planets");
+        if (planets == null) throw new Exception("rules.json 缺少 planets");
+        JSONObject signs = rules.optJSONObject("signs");
+        if (signs == null) throw new Exception("rules.json 缺少 signs");
+        JSONObject houses = rules.optJSONObject("houses");
+        if (houses == null) throw new Exception("rules.json 缺少 houses");
+        planetMap = new HashMap<>();
+        planetIndex = new HashMap<>();
+        for (int i = 0; i < PLANETS.length; i++) {
+            JSONObject o = planets.optJSONObject(PLANETS[i]);
+            if (o == null) throw new Exception("rules.json 缺少 planets." + PLANETS[i]);
+            planetMap.put(PLANETS[i], o);
+            planetIndex.put(PLANETS[i], i);
+        }
+        signMap = new HashMap<>();
+        signIndex = new HashMap<>();
+        for (int i = 0; i < SIGNS.length; i++) {
+            JSONObject o = signs.optJSONObject(SIGNS[i]);
+            if (o == null) throw new Exception("rules.json 缺少 signs." + SIGNS[i]);
+            signMap.put(SIGNS[i], o);
+            signIndex.put(SIGNS[i], i);
+        }
+        houseMap = new HashMap<>();
+        for (int i = 1; i <= HOUSE_COUNT; i++) {
+            String k = String.valueOf(i);
+            JSONObject o = houses.optJSONObject(k);
+            if (o == null) throw new Exception("rules.json 缺少 houses." + k);
+            houseMap.put(k, o);
+        }
+        if (rules.optString("template", "").isEmpty()) throw new Exception("rules.json 缺少 template");
+        validateDignityRefs();
+        validateOverrideKeys();
+        dignityMatrix = new HashMap<>();
+        for (String planet : PLANETS) {
+            for (String sign : SIGNS) {
+                dignityMatrix.put(planet + "|" + sign, computeDignity(planet, sign));
+            }
+        }
+        aspectNameMatrix = new String[SIGNS.length][HOUSE_COUNT];
+        aspectDegreeMatrix = new int[SIGNS.length][HOUSE_COUNT];
+        for (int s = 0; s < SIGNS.length; s++) {
+            for (int house = 1; house <= HOUSE_COUNT; house++) {
+                int d = ((house - (s + 1)) % 12 + 12) % 12;
+                aspectNameMatrix[s][house - 1] = ASPECT_NAMES[d];
+                aspectDegreeMatrix[s][house - 1] = Math.min(d, 12 - d) * 30;
+            }
+        }
+    }
+
+    private void validateDignityRefs() throws Exception {
+        JSONObject dignity = rules.optJSONObject("dignity");
+        if (dignity == null) return;
+        Iterator<String> it = dignity.keys();
+        while (it.hasNext()) {
+            String planet = it.next();
+            if (!planetMap.containsKey(planet)) {
+                throw new Exception("rules.json dignity 含未知行星：" + planet);
+            }
+            JSONObject d = dignity.optJSONObject(planet);
+            if (d == null) continue;
+            checkSignList(d.optJSONArray("domicile"), planet, "domicile");
+            checkSign(d.optString("exaltation", ""), planet, "exaltation");
+            checkSignList(d.optJSONArray("detriment"), planet, "detriment");
+            checkSign(d.optString("fall", ""), planet, "fall");
+        }
+    }
+
+    private void checkSignList(JSONArray arr, String planet, String field) throws Exception {
+        if (arr == null) return;
+        for (int i = 0; i < arr.length(); i++) {
+            checkSign(arr.optString(i), planet, field);
+        }
+    }
+
+    private void checkSign(String sign, String planet, String field) throws Exception {
+        if (!sign.isEmpty() && !signMap.containsKey(sign)) {
+            throw new Exception("rules.json dignity." + planet + "." + field + " 含未知星座：" + sign);
+        }
+    }
+
+    private void validateOverrideKeys() throws Exception {
+        JSONObject ov = rules.optJSONObject("overrides");
+        if (ov == null) return;
+        Iterator<String> it = ov.keys();
+        while (it.hasNext()) {
+            String key = it.next();
+            String[] parts = key.split("\\|", -1);
+            if (parts.length != 3) throw new Exception("rules.json overrides 键格式错误（应为 行星|星座|N宫）：" + key);
+            if (!planetMap.containsKey(parts[0])) throw new Exception("rules.json overrides 含未知行星：" + key);
+            if (!signMap.containsKey(parts[1])) throw new Exception("rules.json overrides 含未知星座：" + key);
+            if (!parts[2].matches("(?:[1-9]|1[0-2])宫")) {
+                throw new Exception("rules.json overrides 宫位写法错误（应为 1宫~12宫）：" + key);
+            }
+        }
+    }
+
+    // ---------- 兜底规则 ----------
+
+    private static JSONObject fallbackRules() {
+        JSONObject r = new JSONObject();
+        try {
+            JSONObject p = new JSONObject()
+                    .put("太阳", entry("自我与生命力", "自我")).put("月亮", entry("情绪与安全感", "情绪"))
+                    .put("水星", entry("思维与沟通", "沟通")).put("金星", entry("爱情与价值观", "爱情"))
+                    .put("火星", entry("行动与欲望", "行动")).put("木星", entry("幸运与扩张", "幸运"))
+                    .put("土星", entry("责任与考验", "责任")).put("天王星", entry("突变与自由", "变革"))
+                    .put("海王星", entry("幻想与灵性", "梦想")).put("冥王星", entry("转化与权力", "蜕变"))
+                    .put("莉莉丝", entry("本能与禁忌", "本能")).put("普里阿普斯", entry("繁衍与丰饶", "繁衍"));
+            JSONObject s = new JSONObject()
+                    .put("白羊座", sign("火象", "基本宫", "直接冲动", "冲动")).put("金牛座", sign("土象", "固定宫", "稳健务实", "守成"))
+                    .put("双子座", sign("风象", "变动宫", "灵活善变", "变通")).put("巨蟹座", sign("水象", "基本宫", "敏感恋家", "恋家"))
+                    .put("狮子座", sign("火象", "固定宫", "自信热情", "自信")).put("处女座", sign("土象", "变动宫", "细致挑剔", "细致"))
+                    .put("天秤座", sign("风象", "基本宫", "优雅权衡", "权衡")).put("天蝎座", sign("水象", "固定宫", "深沉执着", "深沉"))
+                    .put("射手座", sign("火象", "变动宫", "乐观直率", "直率")).put("摩羯座", sign("土象", "基本宫", "克制务实", "务实"))
+                    .put("水瓶座", sign("风象", "固定宫", "理性疏离", "疏离")).put("双鱼座", sign("水象", "变动宫", "共情浪漫", "浪漫"));
+            JSONObject hd = new JSONObject()
+                    .put("1", house("第1宫·命宫", "自我形象", "命宫")).put("2", house("第2宫·财帛宫", "金钱与价值", "财帛"))
+                    .put("3", house("第3宫·兄弟宫", "沟通与学习", "兄弟")).put("4", house("第4宫·田宅宫", "家庭与归属", "田宅"))
+                    .put("5", house("第5宫·子女宫", "恋爱与创作", "子女")).put("6", house("第6宫·奴仆宫", "工作与健康", "奴仆"))
+                    .put("7", house("第7宫·夫妻宫", "伴侣与合作", "夫妻")).put("8", house("第8宫·疾厄宫", "深层转化", "疾厄"))
+                    .put("9", house("第9宫·迁移宫", "远行与信念", "迁移")).put("10", house("第10宫·官禄宫", "事业与名望", "官禄"))
+                    .put("11", house("第11宫·福德宫", "朋友与理想", "福德")).put("12", house("第12宫·玄秘宫", "潜意识与隐秘", "玄秘"));
+            r.put("planets", p).put("signs", s).put("houses", hd)
+                    .put("overrides", new JSONObject())
+                    .put("template",
+                            "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
+                                    + "【关键词】{planet_kw} · {sign_kw} · {house_kw}\n"
+                                    + "【庙旺】{dignity}\n"
+                                    + "【相位】{aspect}\n\n"
+                                    + "【综合】{combo}");
+        } catch (Exception ignored) {
+        }
+        return r;
+    }
+
+    private static JSONObject entry(String core, String kw) throws Exception {
+        return new JSONObject().put("core", core).put("kw", kw).put("keywords", new JSONArray());
+    }
+
+    private static JSONObject sign(String element, String mode, String style, String kw) throws Exception {
+        return new JSONObject()
+                .put("element", element).put("mode", mode).put("style", style).put("kw", kw);
+    }
+
+    private static JSONObject house(String name, String domain, String kw) throws Exception {
+        return new JSONObject().put("name", name).put("domain", domain).put("kw", kw);
+    }
+
+    // ---------- 工具方法 ----------
+
+    private static String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        } finally {
+            in.close();
+        }
+        return out.toString("UTF-8");
+    }
+
+    private static boolean hasString(JSONArray arr, String v) {
+        if (arr == null) return false;
+        for (int i = 0; i < arr.length(); i++) {
+            if (v.equals(arr.optString(i))) return true;
+        }
+        return false;
+    }
+
+    private static String joinKeywords(JSONArray arr) {
+        if (arr == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length(); i++) {
+            if (i > 0) sb.append("、");
+            sb.append(arr.optString(i));
+        }
+        return sb.toString();
+    }
+
+    private static int indexOf(String[] arr, String v) {
+        for (int i = 0; i < arr.length; i++) {
+            if (arr[i].equals(v)) return i;
+        }
+        return 0;
+    }
+}
