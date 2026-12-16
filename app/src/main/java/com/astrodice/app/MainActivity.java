@@ -223,6 +223,7 @@ public class MainActivity extends Activity {
                     + "\n请重新安装 App 或检查 assets/rules.json。");
             resultCard.setVisibility(View.VISIBLE);
             historyStore.add(planet, sign, houseNum, question);
+            renderHistory();
             return;
         }
         tvResultTitle.setText(title);
@@ -230,6 +231,7 @@ public class MainActivity extends Activity {
         tvResultBody.setText(head + combo + (ai ? "\n\n✦ AI 综合生成中…" : ""));
         resultCard.setVisibility(View.VISIBLE);
         String historyId = historyStore.add(planet, sign, houseNum, question);
+        renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         currentAiTextPresent = false;
         currentAiRequested = false;
@@ -305,6 +307,7 @@ public class MainActivity extends Activity {
         if (currentAiTextPresent) {
             tvResultBody.setText(head + result);
             historyStore.updateAi(historyId, result);
+            renderHistory();
         } else {
             tvResultBody.setText(head + reference + "\n\n（AI 解读不可用，以上为本地规则综合）");
         }
