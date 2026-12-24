@@ -289,7 +289,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateInterpretButton(boolean aiTextPresent, boolean aiRequested) {
-        boolean show = aiEnabled() && apiKey().isEmpty() && !aiTextPresent && !aiRequested;
+        boolean show = aiEnabled() && !apiKey().isEmpty() && !aiTextPresent && !aiRequested;
         btnInterpret.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
@@ -322,6 +322,8 @@ public class MainActivity extends Activity {
         try {
             userPrompt = rulesEngine.buildAiPrompt(planet, sign, houseNum, question, reference);
         } catch (Exception e) {
+            currentAiRequested = false;
+            handleAiResult(seq, historyId, head, reference, null, e.getMessage());
             return;
         }
         historyStore.markAiRequested(historyId);
@@ -329,17 +331,17 @@ public class MainActivity extends Activity {
         aiClient.chat(base, key, model, userPrompt, new AiClient.Callback() {
             @Override
             public void onResult(String text) {
-                handleAiResult(seq, historyId, head, reference, text);
+                handleAiResult(seq, historyId, head, reference, text, null);
             }
 
             @Override
             public void onError(String error) {
-                handleAiResult(seq, historyId, head, reference, null);
+                handleAiResult(seq, historyId, head, reference, null, error);
             }
         });
     }
 
-    private void handleAiResult(long seq, String historyId, String head, String reference, String result) {
+    private void handleAiResult(long seq, String historyId, String head, String reference, String result, String error) {
         if (seq != rollSeq) return;
         currentAiTextPresent = result != null && !result.isEmpty();
         if (currentAiTextPresent) {
@@ -347,7 +349,9 @@ public class MainActivity extends Activity {
             historyStore.updateAi(historyId, result);
             renderHistory();
         } else {
-            tvResultBody.setText(head + reference + "\n\n（AI 解读不可用，以上为本地规则综合）");
+            currentAiRequested = false;
+            String reason = error == null || error.isEmpty() ? "AI 解读不可用" : "AI 解读失败：" + error;
+            tvResultBody.setText(head + reference + "\n\n（" + reason + "，以上为本地规则综合）");
         }
         updateInterpretButton(currentAiTextPresent, currentAiRequested);
     }
@@ -570,6 +574,10 @@ public class MainActivity extends Activity {
             tvResultBody.setText(head + combo + "\n\n✦ AI 综合生成中…");
             requestAi(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
         } else {
+            if (aiEnabled() && !apiKey().isEmpty() && aiRequested) {
+                // 之前请求过 AI 但失败了，允许手动重试
+                currentAiRequested = false;
+            }
             tvResultBody.setText(head + combo);
         }
         updateInterpretButton(currentAiTextPresent, currentAiRequested);

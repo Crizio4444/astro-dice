@@ -37,17 +37,21 @@ public class AiClient {
 
     public int listModels(String base, String key) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(normalizeBase(base) + "/models").openConnection();
-        c.setRequestMethod("GET");
-        c.setConnectTimeout(10000);
-        c.setReadTimeout(20000);
-        c.setRequestProperty("Authorization", "Bearer " + key);
-        String resp;
         try {
-            resp = readAll(c.getInputStream());
-        } catch (Exception e) {
-            throw new Exception("无法获取模型列表（" + c.getResponseCode() + "）：" + readError(c));
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(20000);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            String resp;
+            try {
+                resp = readAll(c.getInputStream());
+            } catch (Exception e) {
+                throw new Exception("无法获取模型列表（" + c.getResponseCode() + "）：" + readError(c));
+            }
+            return new JSONObject(resp).optJSONArray("data").length();
+        } finally {
+            c.disconnect();
         }
-        return new JSONObject(resp).optJSONArray("data").length();
     }
 
     public void pingChat(String base, String key, String model) throws Exception {
@@ -73,7 +77,7 @@ public class AiClient {
                         .getJSONObject("message").getString("content");
                 handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
             } catch (Exception e) {
-                handler.post(() -> callback.onError(e.getMessage()));
+                handler.post(() -> callback.onError(e.getMessage() == null ? "网络请求失败" : e.getMessage()));
             }
         }).start();
     }
@@ -98,22 +102,26 @@ public class AiClient {
 
     private static JSONObject postJson(String url, String key, JSONObject payload) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setRequestMethod("POST");
-        c.setConnectTimeout(10000);
-        c.setReadTimeout(25000);
-        c.setRequestProperty("Authorization", "Bearer " + key);
-        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        c.setDoOutput(true);
-        try (OutputStream os = c.getOutputStream()) {
-            os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        String resp;
         try {
-            resp = readAll(c.getInputStream());
-        } catch (Exception e) {
-            throw new Exception(readError(c));
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(25000);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setDoOutput(true);
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            String resp;
+            try {
+                resp = readAll(c.getInputStream());
+            } catch (Exception e) {
+                throw new Exception(readError(c));
+            }
+            return new JSONObject(resp);
+        } finally {
+            c.disconnect();
         }
-        return new JSONObject(resp);
     }
 
     private static String readAll(InputStream in) throws Exception {
