@@ -15,7 +15,7 @@
             font-size: 13px;
             line-height: 1.45;
         }
-        #root { padding: 8px 8px 20px 8px; }
+        #root { padding: 8px 8px 24px 8px; }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -32,25 +32,27 @@
         }
         .section-body { padding: 8px; }
         .selector {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
             gap: 6px;
             padding: 8px 0;
             border-bottom: 1px solid #222;
         }
         .selector:last-child { border-bottom: none; }
         .chip {
-            display: inline-block;
-            padding: 5px 10px;
-            border-radius: 14px;
+            padding: 6px 2px;
+            border-radius: 4px;
             background: #252525;
             border: 1px solid #3a3a3a;
             color: #bbb;
             font-size: 12px;
-            line-height: 1.4;
+            line-height: 1.35;
+            text-align: center;
             cursor: pointer;
             user-select: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         .chip.active {
             background: #5a5a5a;
@@ -137,9 +139,10 @@
         const group = document.createElement('div');
         group.className = 'selector';
         items.forEach(item => {
-            const chip = document.createElement('span');
+            const chip = document.createElement('div');
             chip.className = 'chip';
             chip.textContent = item.label;
+            chip.title = item.label;
             if (item.value === currentValue) chip.classList.add('active');
             chip.onclick = () => {
                 const next = item.value === currentValue ? null : item.value;
@@ -153,7 +156,7 @@
     function renderSignFilter() {
         const items = SIGNS.map(sign => ({ value: sign, label: sign }));
         return createChipGroup(items, currentSign, value => {
-            currentSign = value;
+            currentSign = value || SIGNS[0];
             render();
         });
     }
@@ -161,8 +164,7 @@
     function renderTypeFilter() {
         const items = TYPES.map(t => ({ value: t.key, label: t.label }));
         return createChipGroup(items, currentType, value => {
-            currentType = value;
-            if (value === 'planetHouse' && !currentPlanet) currentPlanet = PLANETS[0];
+            currentType = value || TYPES[0].key;
             render();
         });
     }
@@ -198,7 +200,7 @@
     }
 
     function renderPlanetSignList(parent) {
-        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
+        const { section, body } = createSection('行星落座关键词：' + currentSign);
         const collection = rootData.planetSignKeywords || {};
         PLANETS.forEach(p => {
             const key = p + '|' + currentSign;
@@ -206,7 +208,7 @@
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = p;
+            lbl.textContent = p + ' · ' + currentSign;
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -235,14 +237,14 @@
         filter.style.marginBottom = '8px';
         parent.appendChild(filter);
 
-        const { section, body } = createSection('行星落宫关键词（' + currentPlanet + '）');
+        const { section, body } = createSection('行星落宫关键词：' + currentPlanet);
         for (let h = 1; h <= 12; h++) {
             const key = currentPlanet + '|' + h + '宫';
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = '第' + h + '宫';
+            lbl.textContent = currentPlanet + ' · 第' + h + '宫';
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -257,7 +259,7 @@
     }
 
     function renderSignHouseList(parent) {
-        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）');
+        const { section, body } = createSection('星座宫位关键词：' + currentSign);
         const collection = rootData.signHouseKeywords || {};
         for (let h = 1; h <= 12; h++) {
             const key = currentSign + '|' + h + '宫';
@@ -265,7 +267,7 @@
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = '第' + h + '宫';
+            lbl.textContent = currentSign + ' · 第' + h + '宫';
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -286,24 +288,26 @@
         root.appendChild(renderSignFilter());
         root.appendChild(renderTypeFilter());
         renderResultSection(root);
-        reportHeight();
+        scheduleHeightReports();
     }
 
-    function reportHeight() {
-        requestAnimationFrame(() => {
-            setTimeout(() => {
-                if (window.Android && Android.setWebViewHeight) {
-                    const h = Math.max(
-                        document.body ? document.body.scrollHeight : 0,
-                        document.documentElement ? document.documentElement.scrollHeight : 0
-                    );
-                    Android.setWebViewHeight(h + 32);
-                }
-            }, 150);
+    function scheduleHeightReports() {
+        [0, 150, 400, 800].forEach(delay => {
+            setTimeout(reportHeight, delay);
         });
     }
 
-    window.addEventListener('resize', reportHeight);
+    function reportHeight() {
+        if (window.Android && Android.setWebViewHeight) {
+            const h = Math.max(
+                document.body ? document.body.scrollHeight : 0,
+                document.documentElement ? document.documentElement.scrollHeight : 0
+            );
+            Android.setWebViewHeight(h + 40);
+        }
+    }
+
+    window.addEventListener('resize', scheduleHeightReports);
 
     function notifyChanged() {
         if (window.Android && Android.onJsonChanged) {
