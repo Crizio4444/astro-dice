@@ -662,7 +662,7 @@ public class MainActivity extends Activity {
     }
 
     private void saveCustomRules() {
-        webCustomRules.evaluateJavascript("getRules()", value -> {
+        webCustomRules.evaluateJavascript("JSON.parse(getRules())", value -> {
             if (value == null || value.isEmpty() || "null".equals(value)) {
                 toast("规则内容为空");
                 return;
