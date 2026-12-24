@@ -417,13 +417,6 @@
         renderSignSignHouseKeywords(root);
         renderPlanetHouseKeywords(root);
         scrollActiveTabIntoView();
-        reportHeight();
-    }
-
-    function reportHeight() {
-        if (window.Android && Android.setWebViewHeight) {
-            Android.setWebViewHeight(document.documentElement.scrollHeight);
-        }
     }
 
     function scrollActiveTabIntoView() {

@@ -15,7 +15,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -647,19 +646,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void onJsonChanged() {
             // 可在此标记规则已改动，当前由保存按钮主动读取
-        }
-
-        @JavascriptInterface
-        public void setWebViewHeight(int heightPx) {
-            handler.post(() -> {
-                ViewGroup.LayoutParams params = webCustomRules.getLayoutParams();
-                if (params == null) {
-                    params = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx);
-                } else {
-                    params.height = heightPx;
-                }
-                webCustomRules.setLayoutParams(params);
-            });
         }
     }
 
