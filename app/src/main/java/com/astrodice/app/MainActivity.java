@@ -23,6 +23,10 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -80,7 +84,7 @@ public class MainActivity extends Activity {
     private TextView tvAstrologerStatus;
     private TextView astrologerArrow;
     private LinearLayout astrologerBody;
-    private EditText etCustomRules;
+    private WebView webCustomRules;
     private Button btnSaveRules, btnImportRules, btnExportRules, btnResetRules;
     private boolean astrologerOpen;
 
@@ -140,11 +144,13 @@ public class MainActivity extends Activity {
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
-        etCustomRules = findViewById(R.id.et_custom_rules);
+        webCustomRules = findViewById(R.id.web_custom_rules);
         btnSaveRules = findViewById(R.id.btn_save_rules);
         btnImportRules = findViewById(R.id.btn_import_rules);
         btnExportRules = findViewById(R.id.btn_export_rules);
         btnResetRules = findViewById(R.id.btn_reset_rules);
+
+        setupCustomRulesEditor();
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -191,7 +197,7 @@ public class MainActivity extends Activity {
 
         renderHistory();
         refreshAstrologerStatus();
-        refreshCustomRulesEditor();
+        loadRulesIntoEditor();
     }
 
     // ---------- 掷骰 ----------
@@ -586,7 +592,33 @@ public class MainActivity extends Activity {
     private void applyAstrologerOpen() {
         astrologerBody.setVisibility(astrologerOpen ? View.VISIBLE : View.GONE);
         astrologerArrow.setText(astrologerOpen ? "▾" : "▸");
-        if (astrologerOpen) refreshCustomRulesEditor();
+        if (astrologerOpen) loadRulesIntoEditor();
+    }
+
+    private void setupCustomRulesEditor() {
+        WebSettings settings = webCustomRules.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        webCustomRules.addJavascriptInterface(new RulesJsInterface(), "Android");
+        webCustomRules.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                loadRulesIntoEditor();
+            }
+        });
+        webCustomRules.loadUrl("file:///android_asset/json_editor/editor.html");
+    }
+
+    private void loadRulesIntoEditor() {
+        try {
+            JSONObject r = rulesEngine.rules();
+            if (r != null) {
+                String js = "setRules(" + JSONObject.quote(r.toString()) + ")";
+                webCustomRules.evaluateJavascript(js, null);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void refreshAstrologerStatus() {
@@ -594,24 +626,28 @@ public class MainActivity extends Activity {
                 ? "当前使用：自定义规则" : "当前使用：内置规则");
     }
 
-    private void refreshCustomRulesEditor() {
-        try {
-            JSONObject r = rulesEngine.rules();
-            if (r != null) etCustomRules.setText(r.toString(2));
-        } catch (Exception ignored) {
-        }
+    private void saveCustomRules() {
+        webCustomRules.evaluateJavascript("getRules()", value -> {
+            if (value == null || value.isEmpty() || "null".equals(value)) {
+                toast("规则内容为空");
+                return;
+            }
+            String error = rulesEngine.setCustomRules(value);
+            if (error == null) {
+                refreshAstrologerStatus();
+                clearCurrentResult();
+                renderHistory();
+                toast("自定义规则已保存并生效");
+            } else {
+                toast("规则保存失败：" + error);
+            }
+        });
     }
 
-    private void saveCustomRules() {
-        String json = etCustomRules.getText().toString().trim();
-        String error = rulesEngine.setCustomRules(json);
-        if (error == null) {
-            refreshAstrologerStatus();
-            clearCurrentResult();
-            renderHistory();
-            toast("自定义规则已保存并生效");
-        } else {
-            toast("规则保存失败：" + error);
+    private class RulesJsInterface {
+        @JavascriptInterface
+        public void onJsonChanged() {
+            // 可在此标记规则已改动，当前由保存按钮主动读取
         }
     }
 
@@ -648,7 +684,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("确定", (d, which) -> {
                     rulesEngine.clearCustomRules();
                     refreshAstrologerStatus();
-                    refreshCustomRulesEditor();
+                    loadRulesIntoEditor();
                     clearCurrentResult();
                     toast("已恢复内置规则");
                 })
@@ -793,7 +829,7 @@ public class MainActivity extends Activity {
                 handler.post(() -> {
                     if (msg == null) {
                         refreshAstrologerStatus();
-                        refreshCustomRulesEditor();
+                        loadRulesIntoEditor();
                         clearCurrentResult();
                         renderHistory();
                         toast("自定义规则已导入并生效");

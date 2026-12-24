@@ -415,19 +415,12 @@
                     android:textColor="#77FFFFFF"
                     android:textSize="11sp" />
 
-                <EditText
-                    android:id="@+id/et_custom_rules"
+                <WebView
+                    android:id="@+id/web_custom_rules"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="320dp"
                     android:layout_marginTop="8dp"
-                    android:background="@drawable/card_bg"
-                    android:gravity="top|start"
-                    android:hint="自定义规则 JSON"
-                    android:minLines="6"
-                    android:padding="10dp"
-                    android:textColor="#E8E8E8"
-                    android:textColorHint="#66FFFFFF"
-                    android:textSize="12sp" />
+                    android:background="#121212" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
