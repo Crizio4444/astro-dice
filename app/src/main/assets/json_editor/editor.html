@@ -32,6 +32,11 @@
             border-bottom: 1px solid #2a2a2a;
         }
         .section-body { padding: 8px; }
+        .scroll-body {
+            max-height: 200px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
         .selector-table {
             width: 100%;
             table-layout: fixed;
@@ -213,7 +218,7 @@
         header.textContent = title;
         section.appendChild(header);
         const body = document.createElement('div');
-        body.className = 'section-body';
+        body.className = 'section-body scroll-body';
         section.appendChild(body);
         return { section, body };
     }
