@@ -418,7 +418,7 @@
                 <WebView
                     android:id="@+id/web_custom_rules"
                     android:layout_width="match_parent"
-                    android:layout_height="1600dp"
+                    android:layout_height="1000dp"
                     android:layout_marginTop="8dp"
                     android:background="#121212" />
 

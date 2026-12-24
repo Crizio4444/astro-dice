@@ -16,46 +16,6 @@
             line-height: 1.4;
         }
         #root { padding: 8px; }
-        .header {
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            background: #121212;
-            padding-bottom: 8px;
-            margin: -8px -8px 10px -8px;
-            padding: 8px 8px 0 8px;
-        }
-        .tabs {
-            display: flex;
-            overflow-x: auto;
-            scroll-behavior: smooth;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
-            gap: 8px;
-            padding: 8px 4px 10px;
-            border-bottom: 1px solid #2a2a2a;
-            margin-bottom: 10px;
-        }
-        .tabs::-webkit-scrollbar { display: none; }
-        .tab {
-            flex: 0 0 auto;
-            padding: 9px 16px;
-            background: #1a1a1a;
-            border: 1px solid #333;
-            border-radius: 18px;
-            color: #aaa;
-            cursor: pointer;
-            white-space: nowrap;
-            user-select: none;
-            font-size: 14px;
-            transition: background 0.15s, color 0.15s;
-        }
-        .tab.active {
-            background: #e0e0e0;
-            color: #000;
-            border-color: #e0e0e0;
-            font-weight: bold;
-        }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -184,20 +144,30 @@
 
     }
 
-    function renderTabs() {
-        const tabs = document.createElement('div');
-        tabs.className = 'tabs';
+    function renderSignFilter() {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const lbl = document.createElement('div');
+        lbl.className = 'label';
+        lbl.textContent = '选择星座';
+        const field = document.createElement('div');
+        field.className = 'field';
+        const sel = document.createElement('select');
         SIGNS.forEach(sign => {
-            const tab = document.createElement('div');
-            tab.className = 'tab' + (sign === currentSign ? ' active' : '');
-            tab.textContent = sign;
-            tab.onclick = () => {
-                currentSign = sign;
-                render();
-            };
-            tabs.appendChild(tab);
+            const opt = document.createElement('option');
+            opt.value = sign;
+            opt.textContent = sign;
+            if (sign === currentSign) opt.selected = true;
+            sel.appendChild(opt);
         });
-        return tabs;
+        sel.onchange = () => {
+            currentSign = sel.value;
+            render();
+        };
+        field.appendChild(sel);
+        row.appendChild(lbl);
+        row.appendChild(field);
+        return row;
     }
 
     function createSection(title, scrollable) {
@@ -412,14 +382,11 @@
         ensureStructure();
         const root = document.getElementById('root');
         root.innerHTML = '';
-        root.appendChild(renderTabs());
+        root.appendChild(renderSignFilter());
         renderSignPlanetSignKeywords(root);
         renderSignSignHouseKeywords(root);
         renderPlanetHouseKeywords(root);
-        scrollActiveTabIntoView();
     }
-
-    function scrollActiveTabIntoView() {
         const active = document.querySelector('.tab.active');
         if (active) active.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
     }
