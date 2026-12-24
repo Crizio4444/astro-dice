@@ -383,6 +383,31 @@
         parent.appendChild(section);
     }
 
+    function renderPlanetHouseKeywords(parent) {
+        const { section, body } = createSection('行星落宫关键词', true);
+        const collection = rootData.planetHouseKeywords || {};
+        PLANETS.forEach(p => {
+            for (let h = 1; h <= 12; h++) {
+                const key = p + '|' + h + '宫';
+                const row = document.createElement('div');
+                row.className = 'combo-row';
+                const lbl = document.createElement('div');
+                lbl.className = 'label';
+                lbl.textContent = p + ' · 第' + h + '宫';
+                const input = document.createElement('input');
+                input.value = collection[key] || '';
+                input.oninput = () => {
+                    collection[key] = input.value;
+                    notifyChanged();
+                };
+                row.appendChild(lbl);
+                row.appendChild(input);
+                body.appendChild(row);
+            }
+        });
+        parent.appendChild(section);
+    }
+
     function render() {
         ensureStructure();
         const root = document.getElementById('root');
@@ -390,6 +415,7 @@
         root.appendChild(renderTabs());
         renderSignPlanetSignKeywords(root);
         renderSignSignHouseKeywords(root);
+        renderPlanetHouseKeywords(root);
         scrollActiveTabIntoView();
         reportHeight();
     }
