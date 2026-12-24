@@ -58,21 +58,20 @@
         .section-body { padding: 8px; }
         .row {
             display: flex;
-            align-items: flex-start;
-            gap: 8px;
-            padding: 6px 0;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 3px;
+            padding: 8px 0;
             border-bottom: 1px solid #222;
         }
         .row:last-child { border-bottom: none; }
         .label {
-            width: 70px;
-            flex-shrink: 0;
+            width: 100%;
             color: #aaa;
-            padding-top: 5px;
+            font-size: 12px;
         }
         .field {
-            flex: 1;
-            min-width: 0;
+            width: 100%;
         }
         input, textarea, select {
             background: #0d0d0d;
@@ -103,14 +102,16 @@
         .btn-del:hover { color: #ff8a80; }
         .combo-row {
             display: flex;
-            align-items: flex-start;
-            gap: 6px;
-            padding: 6px 0;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 4px;
+            padding: 8px 0;
             border-bottom: 1px solid #222;
         }
         .combo-row:last-child { border-bottom: none; }
-        .combo-cell { flex: 1; min-width: 0; }
-        .combo-cell.small { flex: 0 0 80px; }
+        .combo-cell { width: 100%; }
+        .combo-cell.small { width: 100%; }
+        .combo-row select { width: 100%; }
         .empty-tip { color: #666; font-size: 12px; padding: 4px 0; }
         .hint { color: #888; font-size: 11px; margin-top: 4px; }
     </style>
@@ -136,7 +137,7 @@
         if (typeOf(rootData.overrides) !== 'object') rootData.overrides = {};
         SIGNS.forEach(sign => {
             if (typeOf(rootData.signs[sign]) !== 'object') {
-                rootData.signs[sign] = { element: "", mode: "", style: "", phase: "", kw: "" };
+                rootData.signs[sign] = { style: "", phase: "", kw: "" };
             }
         });
     }
@@ -180,8 +181,6 @@
         const { section, body } = createSection('星座属性');
         const signObj = rootData.signs[currentSign];
         const fields = [
-            { key: 'element', label: '元素' },
-            { key: 'mode', label: '模式' },
             { key: 'style', label: '风格' },
             { key: 'phase', label: '流水境' },
             { key: 'kw', label: '关键词' }
