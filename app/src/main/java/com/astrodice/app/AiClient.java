@@ -26,7 +26,7 @@ public class AiClient {
             "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
                     + "请结合用户提供的行星落座、行星落宫、星座宫位关键词与宫主星信息，"
                     + "把三颗骰子的意象融成一条河的叙事，语气简净如断语，"
-                    + "结尾给出一句宜/忌建议，共100~180字，只输出解读正文。请用中文回复。";
+                    + "结尾给出一句宜/忌建议，只输出解读正文。请用中文回复。";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -74,7 +74,7 @@ public class AiClient {
             for (int attempt = 0; attempt < 3; attempt++) {
                 try {
                     JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key,
-                            chatPayload(model, userPrompt, 400));
+                            chatPayload(model, userPrompt, 0));
                     String content = resp.getJSONArray("choices").getJSONObject(0)
                             .getJSONObject("message").getString("content");
                     handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
@@ -111,11 +111,12 @@ public class AiClient {
         JSONObject sys = new JSONObject().put("role", "system").put("content", AI_SYSTEM);
         JSONObject usr = new JSONObject().put("role", "user").put("content", userPrompt);
         JSONArray messages = new JSONArray().put(sys).put(usr);
-        return new JSONObject()
+        JSONObject payload = new JSONObject()
                 .put("model", model)
                 .put("messages", messages)
-                .put("max_tokens", maxTokens)
                 .put("thinking", new JSONObject().put("type", "disabled"));
+        if (maxTokens > 0) payload.put("max_tokens", maxTokens);
+        return payload;
     }
 
     private static JSONObject postJson(String url, String key, JSONObject payload) throws Exception {
