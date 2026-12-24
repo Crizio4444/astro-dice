@@ -81,6 +81,9 @@
     "冲":   "相张",
     "梅花": "相错"
   },
+  "planetSignKeywords": {},
+  "planetHouseKeywords": {},
+  "signHouseKeywords": {},
   "template": "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n【关键词】{planet_kw} · {sign_kw} · {house_kw}\n【庙旺】{dignity}\n【相位】{aspect}\n\n【综合】{combo}",
   "overrides": {
     "太阳|狮子座|5宫": "众水汇聚、波光最盛之处：全然展现自我的组合，创作与恋爱运俱佳，放心大胆地发光。",

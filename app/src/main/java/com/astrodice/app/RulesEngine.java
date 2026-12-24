@@ -262,7 +262,10 @@ public class RulesEngine {
                 .replace("{house_ruler}", h.optString("ruler", ""))
                 .replace("{dignity}", dignityLine(planet, sign))
                 .replace("{aspect}", aspectLine(sign, house))
-                .replace("{aspect_keyword}", aspectKeyword(aspectName(sign, house)));
+                .replace("{aspect_keyword}", aspectKeyword(aspectName(sign, house)))
+                .replace("{planet_sign_kw}", planetSignKeyword(planet, sign))
+                .replace("{planet_house_kw}", planetHouseKeyword(planet, houseNum))
+                .replace("{sign_house_kw}", signHouseKeyword(sign, houseNum));
     }
 
     private String dignityStatus(String planet, String sign) {
@@ -315,6 +318,21 @@ public class RulesEngine {
     private String aspectKeyword(String name) {
         JSONObject keywords = rules.optJSONObject("aspectKeywords");
         return keywords == null ? "" : keywords.optString(name, "");
+    }
+
+    private String planetSignKeyword(String planet, String sign) {
+        JSONObject k = rules.optJSONObject("planetSignKeywords");
+        return k == null ? "" : k.optString(planet + "|" + sign, "");
+    }
+
+    private String planetHouseKeyword(String planet, String houseNum) {
+        JSONObject k = rules.optJSONObject("planetHouseKeywords");
+        return k == null ? "" : k.optString(planet + "|" + houseNum + "宫", "");
+    }
+
+    private String signHouseKeyword(String sign, String houseNum) {
+        JSONObject k = rules.optJSONObject("signHouseKeywords");
+        return k == null ? "" : k.optString(sign + "|" + houseNum + "宫", "");
     }
 
     private static String defaultAspectNote(String name) {
@@ -462,6 +480,9 @@ public class RulesEngine {
             r.put("planets", p).put("signs", s).put("houses", hd)
                     .put("overrides", new JSONObject())
                     .put("aspectKeywords", ak)
+                    .put("planetSignKeywords", new JSONObject())
+                    .put("planetHouseKeywords", new JSONObject())
+                    .put("signHouseKeywords", new JSONObject())
                     .put("template",
                             "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
                                     + "【关键词】{planet_kw} · {sign_kw} · {house_kw}\n"
