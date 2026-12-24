@@ -317,15 +317,17 @@
     }
 
     function reportHeight() {
-        setTimeout(() => {
-            if (window.Android && Android.setWebViewHeight) {
-                const h = Math.max(
-                    document.body ? document.body.scrollHeight : 0,
-                    document.documentElement ? document.documentElement.scrollHeight : 0
-                );
-                Android.setWebViewHeight(h + 12);
-            }
-        }, 80);
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                if (window.Android && Android.setWebViewHeight) {
+                    const h = Math.max(
+                        document.body ? document.body.scrollHeight : 0,
+                        document.documentElement ? document.documentElement.scrollHeight : 0
+                    );
+                    Android.setWebViewHeight(h + 24);
+                }
+            }, 150);
+        });
     }
 
     window.addEventListener('resize', reportHeight);

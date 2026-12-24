@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -599,12 +600,20 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
+        settings.setSupportZoom(false);
+        webCustomRules.setVerticalScrollBarEnabled(false);
         webCustomRules.addJavascriptInterface(new RulesJsInterface(), "Android");
         webCustomRules.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
                 loadRulesIntoEditor();
             }
+        });
+        webCustomRules.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                v.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
         });
         webCustomRules.loadUrl("file:///android_asset/json_editor/editor.html");
     }
