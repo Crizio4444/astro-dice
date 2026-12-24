@@ -383,42 +383,6 @@
         parent.appendChild(section);
     }
 
-    function renderHouseRulers(parent) {
-        const { section, body } = createSection('宫位主星', true);
-        for (let i = 1; i <= 12; i++) {
-            const k = String(i);
-            const house = rootData.houses[k];
-            const row = document.createElement('div');
-            row.className = 'row';
-            const lbl = document.createElement('div');
-            lbl.className = 'label';
-            lbl.textContent = house.name || ('第' + k + '宫');
-            const field = document.createElement('div');
-            field.className = 'field';
-            const sel = document.createElement('select');
-            const emptyOpt = document.createElement('option');
-            emptyOpt.value = '';
-            emptyOpt.textContent = '（无）';
-            sel.appendChild(emptyOpt);
-            PLANETS.forEach(p => {
-                const opt = document.createElement('option');
-                opt.value = p;
-                opt.textContent = p;
-                if (p === house.ruler) opt.selected = true;
-                sel.appendChild(opt);
-            });
-            sel.onchange = () => {
-                house.ruler = sel.value;
-                notifyChanged();
-            };
-            field.appendChild(sel);
-            row.appendChild(lbl);
-            row.appendChild(field);
-            body.appendChild(row);
-        }
-        parent.appendChild(section);
-    }
-
     function render() {
         ensureStructure();
         const root = document.getElementById('root');
@@ -426,8 +390,14 @@
         root.appendChild(renderTabs());
         renderSignPlanetSignKeywords(root);
         renderSignSignHouseKeywords(root);
-        renderHouseRulers(root);
         scrollActiveTabIntoView();
+        reportHeight();
+    }
+
+    function reportHeight() {
+        if (window.Android && Android.setWebViewHeight) {
+            Android.setWebViewHeight(document.documentElement.scrollHeight);
+        }
     }
 
     function scrollActiveTabIntoView() {
