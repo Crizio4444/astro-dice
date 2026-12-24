@@ -700,6 +700,10 @@ public class MainActivity extends Activity {
                     parent.requestLayout();
                     parent.postInvalidate();
                 }
+                if (mainScroll != null) {
+                    mainScroll.requestLayout();
+                    mainScroll.postInvalidate();
+                }
                 webCustomRules.postDelayed(() -> {
                     ViewGroup.LayoutParams lp2 = webCustomRules.getLayoutParams();
                     if (lp2 != null && lp2.height != heightPx) {
