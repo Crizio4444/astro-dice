@@ -16,6 +16,31 @@
             line-height: 1.4;
         }
         #root { padding: 8px; }
+        .tabs {
+            display: flex;
+            overflow-x: auto;
+            gap: 6px;
+            padding: 6px 0 10px;
+            border-bottom: 1px solid #2a2a2a;
+            margin-bottom: 10px;
+        }
+        .tab {
+            flex: 0 0 auto;
+            padding: 7px 12px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 16px;
+            color: #aaa;
+            cursor: pointer;
+            white-space: nowrap;
+            user-select: none;
+        }
+        .tab.active {
+            background: #e0e0e0;
+            color: #000;
+            border-color: #e0e0e0;
+            font-weight: bold;
+        }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -25,39 +50,29 @@
         }
         .section-title {
             background: #252525;
-            color: #ffffff;
-            padding: 7px 10px;
+            color: #fff;
+            padding: 8px 10px;
             font-weight: bold;
-            font-size: 13px;
             border-bottom: 1px solid #2a2a2a;
         }
-        .section-body { padding: 6px 8px; }
-        .nested {
-            margin: 4px 0 4px 10px;
-            padding-left: 8px;
-            border-left: 2px solid #333;
-        }
+        .section-body { padding: 8px; }
         .row {
             display: flex;
             align-items: flex-start;
-            gap: 6px;
-            padding: 4px 0;
+            gap: 8px;
+            padding: 6px 0;
             border-bottom: 1px solid #222;
         }
         .row:last-child { border-bottom: none; }
-        .key-wrap {
-            width: 34%;
+        .label {
+            width: 70px;
             flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            gap: 4px;
+            color: #aaa;
+            padding-top: 5px;
         }
-        .val-wrap {
+        .field {
             flex: 1;
             min-width: 0;
-            display: flex;
-            align-items: flex-start;
-            gap: 6px;
         }
         input, textarea, select {
             background: #0d0d0d;
@@ -66,49 +81,65 @@
             border-radius: 4px;
             padding: 5px 6px;
             font-size: 13px;
+            width: 100%;
             outline: none;
         }
         input:focus, textarea:focus, select:focus { border-color: #5c5c5c; }
-        .key-input { width: 100%; }
-        .val-input { flex: 1; min-width: 0; }
-        textarea { min-height: 32px; resize: vertical; }
-        .type-select {
-            width: 72px;
-            flex-shrink: 0;
-            padding: 4px 2px;
-            font-size: 12px;
-        }
-        .null-tag { color: #888; font-style: italic; padding: 5px 0; }
+        select { width: auto; }
+        textarea { min-height: 48px; resize: vertical; }
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 3px 8px;
+            padding: 5px 10px;
             border-radius: 4px;
             cursor: pointer;
             font-size: 12px;
             user-select: none;
-            white-space: nowrap;
         }
         .btn-add { background: #2e7d32; color: #fff; }
         .btn-add:hover { background: #388e3c; }
-        .btn-del { background: transparent; color: #ff5252; padding: 3px 5px; }
+        .btn-del { background: transparent; color: #ff5252; padding: 4px; }
         .btn-del:hover { color: #ff8a80; }
-        .toolbar { margin-top: 6px; }
-        .index-badge {
-            color: #aaa;
-            font-size: 12px;
-            min-width: 24px;
-            text-align: center;
-            padding-top: 5px;
+        .combo-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            padding: 6px 0;
+            border-bottom: 1px solid #222;
         }
-        .empty-tip { color: #666; padding: 4px 0; font-size: 12px; }
+        .combo-row:last-child { border-bottom: none; }
+        .combo-cell { flex: 1; min-width: 0; }
+        .combo-cell.small { flex: 0 0 80px; }
+        .empty-tip { color: #666; font-size: 12px; padding: 4px 0; }
+        .hint { color: #888; font-size: 11px; margin-top: 4px; }
     </style>
 </head>
 <body>
 <div id="root"></div>
 <script>
+    const SIGNS = [
+        "白羊座", "金牛座", "双子座", "巨蟹座", "狮子座", "处女座",
+        "天秤座", "天蝎座", "射手座", "摩羯座", "水瓶座", "双鱼座"
+    ];
+    const PLANETS = [
+        "太阳", "月亮", "水星", "金星", "火星", "木星",
+        "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
+    ];
+
     let rootData = {};
+    let currentSign = SIGNS[0];
+
+    function ensureStructure() {
+        if (typeOf(rootData) !== 'object') rootData = {};
+        if (typeOf(rootData.signs) !== 'object') rootData.signs = {};
+        if (typeOf(rootData.overrides) !== 'object') rootData.overrides = {};
+        SIGNS.forEach(sign => {
+            if (typeOf(rootData.signs[sign]) !== 'object') {
+                rootData.signs[sign] = { element: "", mode: "", style: "", phase: "", kw: "" };
+            }
+        });
+    }
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -116,227 +147,198 @@
         return typeof v;
     }
 
-    function defaultValue(type) {
-        if (type === 'object') return {};
-        if (type === 'array') return [];
-        if (type === 'boolean') return false;
-        if (type === 'number') return 0;
-        if (type === 'null') return null;
-        return '';
-    }
-
-    function renderTypeSelector(currentType, onChange) {
-        const types = ['string', 'number', 'boolean', 'null', 'object', 'array'];
-        const sel = document.createElement('select');
-        sel.className = 'type-select';
-        types.forEach(t => {
-            const opt = document.createElement('option');
-            opt.value = t;
-            opt.textContent = t;
-            if (t === currentType) opt.selected = true;
-            sel.appendChild(opt);
-        });
-        sel.onchange = () => onChange(sel.value);
-        return sel;
-    }
-
-    function renderPrimitiveEditor(value, onChange) {
-        const wrap = document.createElement('div');
-        wrap.className = 'val-wrap';
-        const t = typeOf(value);
-        if (t === 'boolean') {
-            const sel = document.createElement('select');
-            sel.className = 'type-select';
-            ['true', 'false'].forEach(v => {
-                const opt = document.createElement('option');
-                opt.value = v;
-                opt.textContent = v;
-                if ((value && v === 'true') || (!value && v === 'false')) opt.selected = true;
-                sel.appendChild(opt);
-            });
-            sel.onchange = () => onChange(sel.value === 'true');
-            wrap.appendChild(sel);
-        } else if (t === 'number') {
-            const input = document.createElement('input');
-            input.type = 'number';
-            input.className = 'val-input';
-            input.value = value;
-            input.oninput = () => {
-                const n = Number(input.value);
-                onChange(isNaN(n) ? 0 : n);
-            };
-            wrap.appendChild(input);
-        } else if (t === 'null') {
-            const span = document.createElement('span');
-            span.className = 'null-tag';
-            span.textContent = 'null';
-            wrap.appendChild(span);
-        } else {
-            const isLong = String(value).length > 36 || String(value).indexOf('\n') >= 0;
-            const input = document.createElement(isLong ? 'textarea' : 'input');
-            input.className = 'val-input';
-            input.value = value;
-            input.oninput = () => onChange(input.value);
-            wrap.appendChild(input);
-        }
-        return wrap;
-    }
-
-    function createDelButton(onDelete) {
-        const del = document.createElement('span');
-        del.className = 'btn btn-del';
-        del.textContent = '×';
-        del.title = '删除';
-        del.onclick = onDelete;
-        return del;
-    }
-
-    function renderValue(value, parent, onChange) {
-        parent.innerHTML = '';
-        const t = typeOf(value);
-        const wrap = document.createElement('div');
-        wrap.className = 'val-wrap';
-
-        if (t === 'object') {
-            renderObject(value, parent, false);
-        } else if (t === 'array') {
-            renderArray(value, parent);
-        } else {
-            const editor = renderPrimitiveEditor(value, onChange);
-            wrap.appendChild(editor);
-            const typeSel = renderTypeSelector(t, newType => {
-                const nv = defaultValue(newType);
-                onChange(nv);
-                renderValue(nv, parent, onChange);
-            });
-            wrap.appendChild(typeSel);
-            parent.appendChild(wrap);
-        }
-    }
-
-    function renderObject(obj, parent, isRoot) {
-        parent.innerHTML = '';
-        const keys = Object.keys(obj);
-
-        if (isRoot) {
-            keys.forEach(key => {
-                const section = document.createElement('div');
-                section.className = 'section';
-                const title = document.createElement('div');
-                title.className = 'section-title';
-                title.textContent = key;
-                section.appendChild(title);
-                const body = document.createElement('div');
-                body.className = 'section-body';
-                renderValue(obj[key], body, newVal => {
-                    obj[key] = newVal;
-                    notifyChanged();
-                });
-                section.appendChild(body);
-                parent.appendChild(section);
-            });
-            if (keys.length === 0) {
-                parent.innerHTML = '<div class="empty-tip">（空规则）</div>';
-            }
-        } else {
-            const container = document.createElement('div');
-            container.className = 'nested';
-            if (keys.length === 0) {
-                container.innerHTML = '<div class="empty-tip">（空对象）</div>';
-            }
-            keys.forEach(key => {
-                const row = document.createElement('div');
-                row.className = 'row';
-                const keyWrap = document.createElement('div');
-                keyWrap.className = 'key-wrap';
-                const keyInput = document.createElement('input');
-                keyInput.className = 'key-input';
-                keyInput.value = key;
-                keyInput.onchange = () => {
-                    const newKey = keyInput.value.trim();
-                    if (newKey && newKey !== key) {
-                        obj[newKey] = obj[key];
-                        delete obj[key];
-                        render();
-                    }
-                };
-                keyWrap.appendChild(keyInput);
-                keyWrap.appendChild(createDelButton(() => {
-                    delete obj[key];
-                    render();
-                }));
-
-                const valWrap = document.createElement('div');
-                valWrap.className = 'val-wrap';
-                renderValue(obj[key], valWrap, newVal => {
-                    obj[key] = newVal;
-                    notifyChanged();
-                });
-
-                row.appendChild(keyWrap);
-                row.appendChild(valWrap);
-                container.appendChild(row);
-            });
-
-            const add = document.createElement('div');
-            add.className = 'btn btn-add toolbar';
-            add.textContent = '+ 添加字段';
-            add.onclick = () => {
-                let i = 1;
-                while (obj.hasOwnProperty('newKey' + i)) i++;
-                obj['newKey' + i] = '';
+    function renderTabs() {
+        const tabs = document.createElement('div');
+        tabs.className = 'tabs';
+        SIGNS.forEach(sign => {
+            const tab = document.createElement('div');
+            tab.className = 'tab' + (sign === currentSign ? ' active' : '');
+            tab.textContent = sign;
+            tab.onclick = () => {
+                currentSign = sign;
                 render();
             };
-            container.appendChild(add);
-            parent.appendChild(container);
-        }
+            tabs.appendChild(tab);
+        });
+        return tabs;
     }
 
-    function renderArray(arr, parent) {
-        parent.innerHTML = '';
-        const container = document.createElement('div');
-        container.className = 'nested';
-        if (arr.length === 0) {
-            container.innerHTML = '<div class="empty-tip">（空数组）</div>';
-        }
-        arr.forEach((item, idx) => {
+    function createSection(title) {
+        const section = document.createElement('div');
+        section.className = 'section';
+        const header = document.createElement('div');
+        header.className = 'section-title';
+        header.textContent = title;
+        section.appendChild(header);
+        const body = document.createElement('div');
+        body.className = 'section-body';
+        section.appendChild(body);
+        return { section, body };
+    }
+
+    function renderSignAttributes(parent) {
+        const { section, body } = createSection('星座属性');
+        const signObj = rootData.signs[currentSign];
+        const fields = [
+            { key: 'element', label: '元素' },
+            { key: 'mode', label: '模式' },
+            { key: 'style', label: '风格' },
+            { key: 'phase', label: '流水境' },
+            { key: 'kw', label: '关键词' }
+        ];
+        fields.forEach(({ key, label }) => {
             const row = document.createElement('div');
             row.className = 'row';
-            const idxWrap = document.createElement('div');
-            idxWrap.className = 'index-badge';
-            idxWrap.textContent = idx;
-
-            const valWrap = document.createElement('div');
-            valWrap.className = 'val-wrap';
-            renderValue(item, valWrap, newVal => {
-                arr[idx] = newVal;
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = label;
+            const field = document.createElement('div');
+            field.className = 'field';
+            const input = document.createElement('input');
+            input.value = signObj[key] || '';
+            input.oninput = () => {
+                signObj[key] = input.value;
                 notifyChanged();
-            });
+            };
+            field.appendChild(input);
+            row.appendChild(lbl);
+            row.appendChild(field);
+            body.appendChild(row);
+        });
+        parent.appendChild(section);
+    }
 
-            row.appendChild(idxWrap);
-            row.appendChild(valWrap);
-            row.appendChild(createDelButton(() => {
-                arr.splice(idx, 1);
+    function getOverridesForSign(sign) {
+        const list = [];
+        const ov = rootData.overrides || {};
+        Object.keys(ov).forEach(key => {
+            const parts = key.split('|');
+            if (parts.length === 3 && parts[1] === sign) {
+                list.push({ key, planet: parts[0], house: parts[2], value: ov[key] });
+            }
+        });
+        return list;
+    }
+
+    function renderOverrides(parent) {
+        const { section, body } = createSection('组合断语（' + currentSign + '）');
+        const list = getOverridesForSign(currentSign);
+        if (list.length === 0) {
+            body.innerHTML = '<div class="empty-tip">还没有该星座的组合断语</div>';
+        }
+        list.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+
+            const planetCell = document.createElement('div');
+            planetCell.className = 'combo-cell small';
+            const planetSel = document.createElement('select');
+            PLANETS.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p;
+                opt.textContent = p;
+                if (p === item.planet) opt.selected = true;
+                planetSel.appendChild(opt);
+            });
+            planetSel.onchange = () => updateOverrideKey(item, planetSel.value, null);
+            planetCell.appendChild(planetSel);
+
+            const houseCell = document.createElement('div');
+            houseCell.className = 'combo-cell small';
+            const houseSel = document.createElement('select');
+            for (let h = 1; h <= 12; h++) {
+                const opt = document.createElement('option');
+                opt.value = h + '宫';
+                opt.textContent = '第' + h + '宫';
+                if ((h + '宫') === item.house) opt.selected = true;
+                houseSel.appendChild(opt);
+            }
+            houseSel.onchange = () => updateOverrideKey(item, null, houseSel.value);
+            houseCell.appendChild(houseSel);
+
+            const valCell = document.createElement('div');
+            valCell.className = 'combo-cell';
+            const ta = document.createElement('textarea');
+            ta.value = item.value;
+            ta.oninput = () => {
+                rootData.overrides[item.key] = ta.value;
+                notifyChanged();
+            };
+            valCell.appendChild(ta);
+
+            const del = document.createElement('span');
+            del.className = 'btn btn-del';
+            del.textContent = '×';
+            del.onclick = () => {
+                delete rootData.overrides[item.key];
                 render();
-            }));
-            container.appendChild(row);
+            };
+
+            row.appendChild(planetCell);
+            row.appendChild(houseCell);
+            row.appendChild(valCell);
+            row.appendChild(del);
+            body.appendChild(row);
         });
 
-        const add = document.createElement('div');
-        add.className = 'btn btn-add toolbar';
-        add.textContent = '+ 添加项';
-        add.onclick = () => {
-            arr.push('');
+        const addRow = document.createElement('div');
+        addRow.className = 'combo-row';
+        addRow.style.marginTop = '6px';
+
+        const planetSel = document.createElement('select');
+        PLANETS.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p;
+            opt.textContent = p;
+            planetSel.appendChild(opt);
+        });
+        const houseSel = document.createElement('select');
+        for (let h = 1; h <= 12; h++) {
+            const opt = document.createElement('option');
+            opt.value = h + '宫';
+            opt.textContent = '第' + h + '宫';
+            houseSel.appendChild(opt);
+        }
+        const valInput = document.createElement('input');
+        valInput.placeholder = '断语文案';
+        const addBtn = document.createElement('span');
+        addBtn.className = 'btn btn-add';
+        addBtn.textContent = '+ 添加';
+        addBtn.onclick = () => {
+            const key = planetSel.value + '|' + currentSign + '|' + houseSel.value;
+            rootData.overrides[key] = valInput.value || '';
             render();
         };
-        container.appendChild(add);
-        parent.appendChild(container);
+
+        addRow.appendChild(planetSel);
+        addRow.appendChild(houseSel);
+        addRow.appendChild(valInput);
+        addRow.appendChild(addBtn);
+        body.appendChild(addRow);
+        body.insertAdjacentHTML('beforeend', '<div class="hint">提示：行星、宫位、星座共同决定一条 overrides 键。</div>');
+
+        parent.appendChild(section);
+    }
+
+    function updateOverrideKey(item, newPlanet, newHouse) {
+        const planet = newPlanet || item.planet;
+        const house = newHouse || item.house;
+        const newKey = planet + '|' + currentSign + '|' + house;
+        if (newKey !== item.key) {
+            const value = rootData.overrides[item.key];
+            delete rootData.overrides[item.key];
+            rootData.overrides[newKey] = value;
+            render();
+        }
     }
 
     function render() {
+        ensureStructure();
         const root = document.getElementById('root');
         root.innerHTML = '';
-        renderObject(rootData, root, true);
+        root.appendChild(renderTabs());
+        renderSignAttributes(root);
+        renderOverrides(root);
     }
 
     function notifyChanged() {
@@ -348,7 +350,6 @@
     window.setRules = function (jsonText) {
         try {
             rootData = JSON.parse(jsonText);
-            if (typeOf(rootData) !== 'object') rootData = {};
         } catch (e) {
             rootData = {};
         }
