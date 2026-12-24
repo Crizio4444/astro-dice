@@ -387,9 +387,6 @@
         renderSignSignHouseKeywords(root);
         renderPlanetHouseKeywords(root);
     }
-        const active = document.querySelector('.tab.active');
-        if (active) active.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
-    }
 
     function notifyChanged() {
         if (window.Android && Android.onJsonChanged) {
