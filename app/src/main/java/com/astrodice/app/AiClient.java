@@ -70,16 +70,34 @@ public class AiClient {
 
     public void chat(String base, String key, String model, String userPrompt, Callback callback) {
         new Thread(() -> {
-            try {
-                JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key,
-                        chatPayload(model, userPrompt, 400));
-                String content = resp.getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content");
-                handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
-            } catch (Exception e) {
-                handler.post(() -> callback.onError(e.getMessage() == null ? "网络请求失败" : e.getMessage()));
+            String lastError = null;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key,
+                            chatPayload(model, userPrompt, 400));
+                    String content = resp.getJSONArray("choices").getJSONObject(0)
+                            .getJSONObject("message").getString("content");
+                    handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
+                    return;
+                } catch (Exception e) {
+                    lastError = e.getMessage() == null ? "网络请求失败" : e.getMessage();
+                    if (!isRetryableError(lastError) || attempt == 2) break;
+                    try {
+                        Thread.sleep(800 + attempt * 400L);
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
+                }
             }
+            final String err = lastError;
+            handler.post(() -> callback.onError(err));
         }).start();
+    }
+
+    private static boolean isRetryableError(String error) {
+        if (error == null) return false;
+        return error.contains("HTTP 502") || error.contains("HTTP 503") || error.contains("HTTP 504")
+                || error.contains("Gateway") || error.contains("gateway");
     }
 
     public static String normalizeBase(String base) {
