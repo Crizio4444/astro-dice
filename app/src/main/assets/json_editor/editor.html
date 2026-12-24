@@ -155,7 +155,7 @@
     ];
     let rootData = {};
     let currentSign = SIGNS[0];
-    let currentSubTab = 'attr';
+    let currentSubTab = 'keywords';
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -212,36 +212,6 @@
         body.className = 'section-body';
         section.appendChild(body);
         return { section, body };
-    }
-
-    function renderSignAttributes(parent) {
-        const { section, body } = createSection('星座属性');
-        const signObj = rootData.signs[currentSign];
-        const fields = [
-            { key: 'style', label: '风格描述' },
-            { key: 'phase', label: '流水境' },
-            { key: 'kw', label: '核心关键词' }
-        ];
-        fields.forEach(({ key, label }) => {
-            const row = document.createElement('div');
-            row.className = 'row';
-            const lbl = document.createElement('div');
-            lbl.className = 'label';
-            lbl.textContent = label;
-            const field = document.createElement('div');
-            field.className = 'field';
-            const input = document.createElement('input');
-            input.value = signObj[key] || '';
-            input.oninput = () => {
-                signObj[key] = input.value;
-                notifyChanged();
-            };
-            field.appendChild(input);
-            row.appendChild(lbl);
-            row.appendChild(field);
-            body.appendChild(row);
-        });
-        parent.appendChild(section);
     }
 
     function getOverridesForSign(sign) {
@@ -450,49 +420,10 @@
         parent.appendChild(section);
     }
 
-    function getRulingPlanet(sign) {
-        const dignity = rootData.dignity || {};
-        for (let i = 0; i < PLANETS.length; i++) {
-            const d = dignity[PLANETS[i]];
-            if (!d) continue;
-            const domicile = d.domicile || [];
-            for (let j = 0; j < domicile.length; j++) {
-                if (domicile[j] === sign) return PLANETS[i];
-            }
-        }
-        return null;
-    }
-
-    function renderSignPlanetHouseKeywords(parent) {
-        const ruler = getRulingPlanet(currentSign);
-        if (!ruler) return;
-        const { section, body } = createSection('行星落宫关键词（守护星：' + ruler + '）');
-        const collection = rootData.planetHouseKeywords || {};
-        for (let h = 1; h <= 12; h++) {
-            const key = ruler + '|' + h + '宫';
-            const row = document.createElement('div');
-            row.className = 'combo-row';
-            const lbl = document.createElement('div');
-            lbl.className = 'label';
-            lbl.textContent = '第' + h + '宫';
-            const input = document.createElement('input');
-            input.value = collection[key] || '';
-            input.oninput = () => {
-                collection[key] = input.value;
-                notifyChanged();
-            };
-            row.appendChild(lbl);
-            row.appendChild(input);
-            body.appendChild(row);
-        }
-        parent.appendChild(section);
-    }
-
     function renderSubTabs() {
         const tabs = document.createElement('div');
         tabs.className = 'sub-tabs';
         const items = [
-            { key: 'attr', label: '属性' },
             { key: 'keywords', label: '关键词' },
             { key: 'phrases', label: '断语' }
         ];
@@ -515,12 +446,10 @@
         root.innerHTML = '';
         root.appendChild(renderTabs());
         root.appendChild(renderSubTabs());
-        if (currentSubTab === 'attr') {
-            renderSignAttributes(root);
-            renderHouseRulers(root);
-        } else if (currentSubTab === 'keywords') {
+        if (currentSubTab === 'keywords') {
             renderSignPlanetSignKeywords(root);
             renderSignSignHouseKeywords(root);
+            renderHouseRulers(root);
         } else if (currentSubTab === 'phrases') {
             renderOverrides(root);
         }
