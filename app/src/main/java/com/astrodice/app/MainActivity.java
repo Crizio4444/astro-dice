@@ -320,7 +320,7 @@ public class MainActivity extends Activity {
         final String model = apiModel();
         final String userPrompt;
         try {
-            userPrompt = rulesEngine.buildAiPrompt(planet, sign, houseNum, question, reference);
+            userPrompt = rulesEngine.buildAiPrompt(planet, sign, houseNum, question);
         } catch (Exception e) {
             currentAiRequested = false;
             handleAiResult(seq, historyId, head, reference, null, e.getMessage());

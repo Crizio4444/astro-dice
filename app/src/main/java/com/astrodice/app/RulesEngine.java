@@ -198,7 +198,7 @@ public class RulesEngine {
         return sign + "与第" + house + "宫成" + name + "（" + aspectDegree(sign, house) + "°）：" + aspectNote(name);
     }
 
-    public String buildAiPrompt(String planet, String sign, String houseNum, String question, String reference) throws Exception {
+    public String buildAiPrompt(String planet, String sign, String houseNum, String question) throws Exception {
         JSONObject p = planetMap.get(planet);
         JSONObject s = signMap.get(sign);
         JSONObject h = houseMap.get(houseNum);
@@ -221,8 +221,7 @@ public class RulesEngine {
         sb.append("【宫主星】").append(h.optString("ruler", "")).append('\n');
         sb.append("【行星落座关键词】").append(planetSignKeyword(planet, sign)).append('\n');
         sb.append("【行星落宫关键词】").append(planetHouseKeyword(planet, houseNum)).append('\n');
-        sb.append("【星座宫位关键词】").append(signHouseKeyword(sign, houseNum)).append('\n');
-        sb.append("【参考断语】").append(reference);
+        sb.append("【星座宫位关键词】").append(signHouseKeyword(sign, houseNum));
         return sb.toString();
     }
 
