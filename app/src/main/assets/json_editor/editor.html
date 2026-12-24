@@ -369,17 +369,15 @@
     }
 
     function renderSignPlanetSignKeywords(parent) {
-        const ruler = getRulingPlanet(currentSign);
-        if (!ruler) return;
-        const { section, body } = createSection('行星落座关键词（守护星：' + ruler + '）');
+        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
         const collection = rootData.planetSignKeywords || {};
-        SIGNS.forEach(s => {
-            const key = ruler + '|' + s;
+        PLANETS.forEach(p => {
+            const key = p + '|' + currentSign;
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = s;
+            lbl.textContent = p;
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -522,7 +520,6 @@
             renderHouseRulers(root);
         } else if (currentSubTab === 'keywords') {
             renderSignPlanetSignKeywords(root);
-            renderSignPlanetHouseKeywords(root);
             renderSignSignHouseKeywords(root);
         } else if (currentSubTab === 'phrases') {
             renderOverrides(root);
