@@ -605,6 +605,8 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
         webCustomRules.setVerticalScrollBarEnabled(false);
         webCustomRules.addJavascriptInterface(new RulesJsInterface(), "Android");
@@ -703,6 +705,9 @@ public class MainActivity extends Activity {
                 if (mainScroll != null) {
                     mainScroll.requestLayout();
                     mainScroll.postInvalidate();
+                    if (mainScroll.getChildCount() > 0) {
+                        mainScroll.getChildAt(0).requestLayout();
+                    }
                 }
                 webCustomRules.postDelayed(() -> {
                     ViewGroup.LayoutParams lp2 = webCustomRules.getLayoutParams();

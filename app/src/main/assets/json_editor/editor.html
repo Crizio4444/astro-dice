@@ -32,18 +32,21 @@
             border-bottom: 1px solid #2a2a2a;
         }
         .section-body { padding: 8px; }
-        .selector {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            gap: 6px;
+        .selector-table {
             width: 100%;
-            padding: 8px 0;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 4px;
+            padding: 4px 0;
             border-bottom: 1px solid #222;
         }
-        .selector:last-child { border-bottom: none; }
+        .selector-table:last-child { border-bottom: none; }
+        .selector-table td {
+            padding: 0;
+            vertical-align: middle;
+        }
         .chip {
-            flex: 0 0 calc((100% - 12px) / 3);
+            display: block;
             padding: 6px 2px;
             border-radius: 4px;
             background: #252525;
@@ -153,21 +156,31 @@
     }
 
     function createChipGroup(items, currentValue, onSelect) {
-        const group = document.createElement('div');
-        group.className = 'selector';
-        items.forEach(item => {
-            const chip = document.createElement('div');
-            chip.className = 'chip';
-            chip.textContent = item.label;
-            chip.title = item.label;
-            if (item.value === currentValue) chip.classList.add('active');
-            chip.onclick = () => {
-                const next = item.value === currentValue ? null : item.value;
-                onSelect(next);
-            };
-            group.appendChild(chip);
-        });
-        return group;
+        const table = document.createElement('table');
+        table.className = 'selector-table';
+        const cols = 3;
+        for (let i = 0; i < items.length; i += cols) {
+            const tr = document.createElement('tr');
+            for (let j = 0; j < cols; j++) {
+                const td = document.createElement('td');
+                const item = items[i + j];
+                if (item) {
+                    const chip = document.createElement('div');
+                    chip.className = 'chip';
+                    chip.textContent = item.label;
+                    chip.title = item.label;
+                    if (item.value === currentValue) chip.classList.add('active');
+                    chip.onclick = () => {
+                        const next = item.value === currentValue ? null : item.value;
+                        onSelect(next);
+                    };
+                    td.appendChild(chip);
+                }
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        }
+        return table;
     }
 
     function renderTypeFilter() {
