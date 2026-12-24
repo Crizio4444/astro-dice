@@ -342,15 +342,17 @@
     }
 
     function renderSignPlanetSignKeywords(parent) {
-        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
+        const ruler = getRulingPlanet(currentSign);
+        if (!ruler) return;
+        const { section, body } = createSection('行星落座关键词（守护星：' + ruler + '）');
         const collection = rootData.planetSignKeywords || {};
-        PLANETS.forEach(p => {
-            const key = p + '|' + currentSign;
+        SIGNS.forEach(s => {
+            const key = ruler + '|' + s;
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = p;
+            lbl.textContent = s;
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -436,37 +438,28 @@
         return null;
     }
 
-    function renderRulerHousesKeywords(parent) {
+    function renderSignPlanetHouseKeywords(parent) {
         const ruler = getRulingPlanet(currentSign);
         if (!ruler) return;
-        const houses = [];
-        for (let i = 1; i <= 12; i++) {
-            const k = String(i);
-            if ((rootData.houses[k] || {}).ruler === ruler) houses.push(k);
-        }
-        if (houses.length === 0) return;
-        const { section, body } = createSection('行星落宫关键词（宫主星：' + ruler + '）');
+        const { section, body } = createSection('行星落宫关键词（守护星：' + ruler + '）');
         const collection = rootData.planetHouseKeywords || {};
-        houses.forEach(h => {
-            const houseName = (rootData.houses[h] || {}).name || ('第' + h + '宫');
-            PLANETS.forEach(p => {
-                const key = p + '|' + h + '宫';
-                const row = document.createElement('div');
-                row.className = 'combo-row';
-                const lbl = document.createElement('div');
-                lbl.className = 'label';
-                lbl.textContent = p + ' · ' + houseName;
-                const input = document.createElement('input');
-                input.value = collection[key] || '';
-                input.oninput = () => {
-                    collection[key] = input.value;
-                    notifyChanged();
-                };
-                row.appendChild(lbl);
-                row.appendChild(input);
-                body.appendChild(row);
-            });
-        });
+        for (let h = 1; h <= 12; h++) {
+            const key = ruler + '|' + h + '宫';
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = '第' + h + '宫';
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        }
         parent.appendChild(section);
     }
 
@@ -478,8 +471,8 @@
         renderSignAttributes(root);
         renderOverrides(root);
         renderSignPlanetSignKeywords(root);
+        renderSignPlanetHouseKeywords(root);
         renderSignSignHouseKeywords(root);
-        renderRulerHousesKeywords(root);
         renderHouseRulers(root);
     }
 
