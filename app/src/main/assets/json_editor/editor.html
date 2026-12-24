@@ -31,17 +31,6 @@
             border-bottom: 1px solid #2a2a2a;
         }
         .section-body { padding: 8px; }
-        .section-body.scrollable {
-            max-height: 240px;
-            overflow-y: auto;
-            -webkit-overflow-scrolling: touch;
-            padding-right: 4px;
-        }
-        .section-body.scrollable::-webkit-scrollbar { width: 4px; }
-        .section-body.scrollable::-webkit-scrollbar-thumb {
-            background: #444;
-            border-radius: 2px;
-        }
         .row {
             display: flex;
             flex-direction: column;
@@ -95,11 +84,7 @@
             border-bottom: 1px solid #222;
         }
         .combo-row:last-child { border-bottom: none; }
-        .combo-cell { width: 100%; }
-        .combo-cell.small { width: 100%; }
-        .combo-row select { width: 100%; }
         .empty-tip { color: #666; font-size: 12px; padding: 4px 0; }
-        .hint { color: #888; font-size: 11px; margin-top: 4px; }
     </style>
 </head>
 <body>
@@ -113,8 +98,14 @@
         "太阳", "月亮", "水星", "金星", "火星", "木星",
         "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
     ];
+    const TYPES = [
+        { key: 'planetSign', label: '行星落座' },
+        { key: 'planetHouse', label: '行星落宫' },
+        { key: 'signHouse', label: '星座宫位' }
+    ];
     let rootData = {};
-    let currentSign = SIGNS[0];
+    let currentSign = null;
+    let currentType = null;
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -141,36 +132,52 @@
                 rootData.houses[k] = { name: "第" + i + "宫", kw: "", phase: "", domain: "", ruler: "" };
             }
         }
-
     }
 
-    function renderSignFilter() {
+    function renderSelect(labelText, options, currentValue, onChange) {
         const row = document.createElement('div');
         row.className = 'row';
         const lbl = document.createElement('div');
         lbl.className = 'label';
-        lbl.textContent = '选择星座';
+        lbl.textContent = labelText;
         const field = document.createElement('div');
         field.className = 'field';
         const sel = document.createElement('select');
-        SIGNS.forEach(sign => {
-            const opt = document.createElement('option');
-            opt.value = sign;
-            opt.textContent = sign;
-            if (sign === currentSign) opt.selected = true;
-            sel.appendChild(opt);
+        options.forEach(opt => {
+            const option = document.createElement('option');
+            option.value = opt.value;
+            option.textContent = opt.text;
+            if (opt.value === currentValue) option.selected = true;
+            sel.appendChild(option);
         });
-        sel.onchange = () => {
-            currentSign = sel.value;
-            render();
-        };
+        sel.onchange = () => onChange(sel.value);
         field.appendChild(sel);
         row.appendChild(lbl);
         row.appendChild(field);
         return row;
     }
 
-    function createSection(title, scrollable) {
+    function renderSignFilter() {
+        const options = [{ value: '', text: '请选择星座' }].concat(
+            SIGNS.map(sign => ({ value: sign, text: sign }))
+        );
+        return renderSelect('选中', options, currentSign || '', value => {
+            currentSign = value || null;
+            render();
+        });
+    }
+
+    function renderTypeFilter() {
+        const options = [{ value: '', text: '请选择关键词类型' }].concat(
+            TYPES.map(t => ({ value: t.key, text: t.label }))
+        );
+        return renderSelect('选中', options, currentType || '', value => {
+            currentType = value || null;
+            render();
+        });
+    }
+
+    function createSection(title) {
         const section = document.createElement('div');
         section.className = 'section';
         const header = document.createElement('div');
@@ -178,137 +185,30 @@
         header.textContent = title;
         section.appendChild(header);
         const body = document.createElement('div');
-        body.className = 'section-body' + (scrollable ? ' scrollable' : '');
+        body.className = 'section-body';
         section.appendChild(body);
         return { section, body };
     }
 
-    function getOverridesForSign(sign) {
-        const list = [];
-        const ov = rootData.overrides || {};
-        Object.keys(ov).forEach(key => {
-            const parts = key.split('|');
-            if (parts.length === 3 && parts[1] === sign) {
-                list.push({ key, planet: parts[0], house: parts[2], value: ov[key] });
-            }
-        });
-        return list;
-    }
-
-    function renderOverrides(parent) {
-        const { section, body } = createSection('组合断语（' + currentSign + '）');
-        const list = getOverridesForSign(currentSign);
-        if (list.length === 0) {
-            body.innerHTML = '<div class="empty-tip">还没有该星座的组合断语</div>';
+    function renderResultSection(parent) {
+        if (!currentSign || !currentType) {
+            const tip = document.createElement('div');
+            tip.className = 'empty-tip';
+            tip.textContent = '请在上方选择星座和关键词类型';
+            parent.appendChild(tip);
+            return;
         }
-        list.forEach(item => {
-            const row = document.createElement('div');
-            row.className = 'combo-row';
-
-            const planetCell = document.createElement('div');
-            planetCell.className = 'combo-cell small';
-            const planetSel = document.createElement('select');
-            PLANETS.forEach(p => {
-                const opt = document.createElement('option');
-                opt.value = p;
-                opt.textContent = p;
-                if (p === item.planet) opt.selected = true;
-                planetSel.appendChild(opt);
-            });
-            planetSel.onchange = () => updateOverrideKey(item, planetSel.value, null);
-            planetCell.appendChild(planetSel);
-
-            const houseCell = document.createElement('div');
-            houseCell.className = 'combo-cell small';
-            const houseSel = document.createElement('select');
-            for (let h = 1; h <= 12; h++) {
-                const opt = document.createElement('option');
-                opt.value = h + '宫';
-                opt.textContent = '第' + h + '宫';
-                if ((h + '宫') === item.house) opt.selected = true;
-                houseSel.appendChild(opt);
-            }
-            houseSel.onchange = () => updateOverrideKey(item, null, houseSel.value);
-            houseCell.appendChild(houseSel);
-
-            const valCell = document.createElement('div');
-            valCell.className = 'combo-cell';
-            const ta = document.createElement('textarea');
-            ta.value = item.value;
-            ta.oninput = () => {
-                rootData.overrides[item.key] = ta.value;
-                notifyChanged();
-            };
-            valCell.appendChild(ta);
-
-            const del = document.createElement('span');
-            del.className = 'btn btn-del';
-            del.textContent = '×';
-            del.onclick = () => {
-                delete rootData.overrides[item.key];
-                render();
-            };
-
-            row.appendChild(planetCell);
-            row.appendChild(houseCell);
-            row.appendChild(valCell);
-            row.appendChild(del);
-            body.appendChild(row);
-        });
-
-        const addRow = document.createElement('div');
-        addRow.className = 'combo-row';
-        addRow.style.marginTop = '6px';
-
-        const planetSel = document.createElement('select');
-        PLANETS.forEach(p => {
-            const opt = document.createElement('option');
-            opt.value = p;
-            opt.textContent = p;
-            planetSel.appendChild(opt);
-        });
-        const houseSel = document.createElement('select');
-        for (let h = 1; h <= 12; h++) {
-            const opt = document.createElement('option');
-            opt.value = h + '宫';
-            opt.textContent = '第' + h + '宫';
-            houseSel.appendChild(opt);
-        }
-        const valInput = document.createElement('input');
-        valInput.placeholder = '断语文案';
-        const addBtn = document.createElement('span');
-        addBtn.className = 'btn btn-add';
-        addBtn.textContent = '+ 添加';
-        addBtn.onclick = () => {
-            const key = planetSel.value + '|' + currentSign + '|' + houseSel.value;
-            rootData.overrides[key] = valInput.value || '';
-            render();
-        };
-
-        addRow.appendChild(planetSel);
-        addRow.appendChild(houseSel);
-        addRow.appendChild(valInput);
-        addRow.appendChild(addBtn);
-        body.appendChild(addRow);
-        body.insertAdjacentHTML('beforeend', '<div class="hint">提示：行星、宫位、星座共同决定一条 overrides 键。</div>');
-
-        parent.appendChild(section);
-    }
-
-    function updateOverrideKey(item, newPlanet, newHouse) {
-        const planet = newPlanet || item.planet;
-        const house = newHouse || item.house;
-        const newKey = planet + '|' + currentSign + '|' + house;
-        if (newKey !== item.key) {
-            const value = rootData.overrides[item.key];
-            delete rootData.overrides[item.key];
-            rootData.overrides[newKey] = value;
-            render();
+        if (currentType === 'planetSign') {
+            renderPlanetSignList(parent);
+        } else if (currentType === 'planetHouse') {
+            renderPlanetHouseList(parent);
+        } else if (currentType === 'signHouse') {
+            renderSignHouseList(parent);
         }
     }
 
-    function renderSignPlanetSignKeywords(parent) {
-        const { section, body } = createSection('行星落座关键词（' + currentSign + '）', true);
+    function renderPlanetSignList(parent) {
+        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
         const collection = rootData.planetSignKeywords || {};
         PLANETS.forEach(p => {
             const key = p + '|' + currentSign;
@@ -330,8 +230,43 @@
         parent.appendChild(section);
     }
 
-    function renderSignSignHouseKeywords(parent) {
-        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）', true);
+    function renderPlanetHouseList(parent) {
+        const { section, body } = createSection('行星落宫关键词');
+        const collection = rootData.planetHouseKeywords || {};
+        PLANETS.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = p;
+            const inner = document.createElement('div');
+            for (let h = 1; h <= 12; h++) {
+                const key = p + '|' + h + '宫';
+                const line = document.createElement('div');
+                line.className = 'combo-row';
+                line.style.padding = '4px 0';
+                const houseLbl = document.createElement('div');
+                houseLbl.className = 'label';
+                houseLbl.textContent = '第' + h + '宫';
+                const input = document.createElement('input');
+                input.value = collection[key] || '';
+                input.oninput = () => {
+                    collection[key] = input.value;
+                    notifyChanged();
+                };
+                line.appendChild(houseLbl);
+                line.appendChild(input);
+                inner.appendChild(line);
+            }
+            row.appendChild(lbl);
+            row.appendChild(inner);
+            body.appendChild(row);
+        });
+        parent.appendChild(section);
+    }
+
+    function renderSignHouseList(parent) {
+        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）');
         const collection = rootData.signHouseKeywords || {};
         for (let h = 1; h <= 12; h++) {
             const key = currentSign + '|' + h + '宫';
@@ -353,39 +288,22 @@
         parent.appendChild(section);
     }
 
-    function renderPlanetHouseKeywords(parent) {
-        const { section, body } = createSection('行星落宫关键词', true);
-        const collection = rootData.planetHouseKeywords || {};
-        PLANETS.forEach(p => {
-            for (let h = 1; h <= 12; h++) {
-                const key = p + '|' + h + '宫';
-                const row = document.createElement('div');
-                row.className = 'combo-row';
-                const lbl = document.createElement('div');
-                lbl.className = 'label';
-                lbl.textContent = p + ' · 第' + h + '宫';
-                const input = document.createElement('input');
-                input.value = collection[key] || '';
-                input.oninput = () => {
-                    collection[key] = input.value;
-                    notifyChanged();
-                };
-                row.appendChild(lbl);
-                row.appendChild(input);
-                body.appendChild(row);
-            }
-        });
-        parent.appendChild(section);
-    }
-
     function render() {
         ensureStructure();
         const root = document.getElementById('root');
         root.innerHTML = '';
         root.appendChild(renderSignFilter());
-        renderSignPlanetSignKeywords(root);
-        renderSignSignHouseKeywords(root);
-        renderPlanetHouseKeywords(root);
+        root.appendChild(renderTypeFilter());
+        renderResultSection(root);
+        reportHeight();
+    }
+
+    function reportHeight() {
+        setTimeout(() => {
+            if (window.Android && Android.setWebViewHeight) {
+                Android.setWebViewHeight(document.documentElement.scrollHeight);
+            }
+        }, 50);
     }
 
     function notifyChanged() {
