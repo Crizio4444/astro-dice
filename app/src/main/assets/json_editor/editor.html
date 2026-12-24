@@ -71,6 +71,17 @@
             border-bottom: 1px solid #2a2a2a;
         }
         .section-body { padding: 8px; }
+        .section-body.scrollable {
+            max-height: 240px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-right: 4px;
+        }
+        .section-body.scrollable::-webkit-scrollbar { width: 4px; }
+        .section-body.scrollable::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 2px;
+        }
         .row {
             display: flex;
             flex-direction: column;
@@ -189,7 +200,7 @@
         return tabs;
     }
 
-    function createSection(title) {
+    function createSection(title, scrollable) {
         const section = document.createElement('div');
         section.className = 'section';
         const header = document.createElement('div');
@@ -197,7 +208,7 @@
         header.textContent = title;
         section.appendChild(header);
         const body = document.createElement('div');
-        body.className = 'section-body';
+        body.className = 'section-body' + (scrollable ? ' scrollable' : '');
         section.appendChild(body);
         return { section, body };
     }
@@ -327,7 +338,7 @@
     }
 
     function renderSignPlanetSignKeywords(parent) {
-        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
+        const { section, body } = createSection('行星落座关键词（' + currentSign + '）', true);
         const collection = rootData.planetSignKeywords || {};
         PLANETS.forEach(p => {
             const key = p + '|' + currentSign;
@@ -350,7 +361,7 @@
     }
 
     function renderSignSignHouseKeywords(parent) {
-        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）');
+        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）', true);
         const collection = rootData.signHouseKeywords || {};
         for (let h = 1; h <= 12; h++) {
             const key = currentSign + '|' + h + '宫';
@@ -373,7 +384,7 @@
     }
 
     function renderHouseRulers(parent) {
-        const { section, body } = createSection('宫位主星');
+        const { section, body } = createSection('宫位主星', true);
         for (let i = 1; i <= 12; i++) {
             const k = String(i);
             const house = rootData.houses[k];
