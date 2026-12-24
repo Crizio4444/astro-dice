@@ -313,20 +313,29 @@
         scheduleHeightReports();
     }
 
+    let heightInterval = null;
     function scheduleHeightReports() {
         [0, 100, 250, 500, 1000, 2000].forEach(delay => {
             setTimeout(reportHeight, delay);
         });
+        if (heightInterval) clearInterval(heightInterval);
+        let count = 0;
+        heightInterval = setInterval(() => {
+            reportHeight();
+            if (++count >= 12) clearInterval(heightInterval);
+        }, 500);
     }
 
     function reportHeight() {
         if (window.Android && Android.setWebViewHeight) {
+            const rect = document.documentElement.getBoundingClientRect();
             const h = Math.max(
                 document.body ? document.body.scrollHeight : 0,
                 document.documentElement ? document.documentElement.scrollHeight : 0,
-                document.documentElement ? document.documentElement.offsetHeight : 0
+                document.documentElement ? document.documentElement.offsetHeight : 0,
+                Math.round(rect.height)
             );
-            Android.setWebViewHeight(h + 60);
+            Android.setWebViewHeight(h + 80);
         }
     }
 
