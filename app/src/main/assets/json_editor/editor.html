@@ -41,6 +41,32 @@
             border-color: #e0e0e0;
             font-weight: bold;
         }
+        .sub-tabs {
+            display: flex;
+            gap: 4px;
+            padding: 8px;
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        .sub-tab {
+            flex: 1;
+            text-align: center;
+            padding: 8px 0;
+            background: #252525;
+            border: 1px solid #333;
+            border-radius: 4px;
+            color: #aaa;
+            cursor: pointer;
+            user-select: none;
+        }
+        .sub-tab.active {
+            background: #e0e0e0;
+            color: #000;
+            border-color: #e0e0e0;
+            font-weight: bold;
+        }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -129,6 +155,7 @@
     ];
     let rootData = {};
     let currentSign = SIGNS[0];
+    let currentSubTab = 'attr';
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -463,17 +490,43 @@
         parent.appendChild(section);
     }
 
+    function renderSubTabs() {
+        const tabs = document.createElement('div');
+        tabs.className = 'sub-tabs';
+        const items = [
+            { key: 'attr', label: '属性' },
+            { key: 'keywords', label: '关键词' },
+            { key: 'phrases', label: '断语' }
+        ];
+        items.forEach(item => {
+            const tab = document.createElement('div');
+            tab.className = 'sub-tab' + (item.key === currentSubTab ? ' active' : '');
+            tab.textContent = item.label;
+            tab.onclick = () => {
+                currentSubTab = item.key;
+                render();
+            };
+            tabs.appendChild(tab);
+        });
+        return tabs;
+    }
+
     function render() {
         ensureStructure();
         const root = document.getElementById('root');
         root.innerHTML = '';
         root.appendChild(renderTabs());
-        renderSignAttributes(root);
-        renderOverrides(root);
-        renderSignPlanetSignKeywords(root);
-        renderSignPlanetHouseKeywords(root);
-        renderSignSignHouseKeywords(root);
-        renderHouseRulers(root);
+        root.appendChild(renderSubTabs());
+        if (currentSubTab === 'attr') {
+            renderSignAttributes(root);
+            renderHouseRulers(root);
+        } else if (currentSubTab === 'keywords') {
+            renderSignPlanetSignKeywords(root);
+            renderSignPlanetHouseKeywords(root);
+            renderSignSignHouseKeywords(root);
+        } else if (currentSubTab === 'phrases') {
+            renderOverrides(root);
+        }
     }
 
     function notifyChanged() {

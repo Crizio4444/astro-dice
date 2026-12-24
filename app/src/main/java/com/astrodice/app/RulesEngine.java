@@ -161,7 +161,7 @@ public class RulesEngine {
         int cut = tpl.indexOf("{combo}");
         String head = fill(cut >= 0 ? tpl.substring(0, cut) : tpl, planet, sign, houseNum, question);
         if (cut < 0) head += "\n\n";
-        return head;
+        return paragraphSentences(head);
     }
 
     public String ruleCombo(String planet, String sign, String houseNum) throws Exception {
@@ -188,7 +188,7 @@ public class RulesEngine {
         if (!ps.isEmpty()) combo.append("行星落座：").append(ps).append("。");
         if (!ph.isEmpty()) combo.append("行星落宫：").append(ph).append("。");
         if (!sh.isEmpty()) combo.append("星座宫位：").append(sh).append("。");
-        return combo.toString();
+        return paragraphSentences(combo.toString());
     }
 
     public String dignityLine(String planet, String sign) {
@@ -519,6 +519,27 @@ public class RulesEngine {
             while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
         }
         return out.toString("UTF-8");
+    }
+
+    private static String paragraphSentences(String text) {
+        if (text == null || text.isEmpty()) return text;
+        StringBuilder sb = new StringBuilder();
+        int len = text.length();
+        for (int i = 0; i < len; i++) {
+            char c = text.charAt(i);
+            sb.append(c);
+            if (c == '。' || c == '！' || c == '？') {
+                int j = i + 1;
+                while (j < len && text.charAt(j) == ' ') j++;
+                if (j < len && text.charAt(j) != '\n') {
+                    sb.append('\n').append('\n');
+                    i = j - 1;
+                } else if (j < len) {
+                    i = j - 1;
+                }
+            }
+        }
+        return sb.toString();
     }
 
     private static boolean hasString(JSONArray arr, String v) {
