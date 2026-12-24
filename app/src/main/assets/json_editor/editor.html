@@ -15,7 +15,7 @@
             font-size: 13px;
             line-height: 1.4;
         }
-        #root { padding: 8px; }
+        #root { padding: 8px 8px 16px 8px; }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -33,12 +33,20 @@
         .section-body { padding: 8px; }
         .selector {
             display: flex;
-            align-items: center;
+            align-items: stretch;
             gap: 8px;
             padding: 8px 0;
             border-bottom: 1px solid #222;
+            min-height: 36px;
         }
         .selector:last-child { border-bottom: none; }
+        .selector-scroll {
+            flex: 1;
+            overflow-x: auto;
+            white-space: nowrap;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 4px;
+        }
         .selector-label {
             flex-shrink: 0;
             color: #aaa;
@@ -53,6 +61,7 @@
         }
         .chip {
             display: inline-block;
+            vertical-align: middle;
             padding: 5px 10px;
             margin-right: 6px;
             border-radius: 14px;
@@ -60,6 +69,7 @@
             border: 1px solid #3a3a3a;
             color: #bbb;
             font-size: 12px;
+            line-height: 1.4;
             cursor: pointer;
             user-select: none;
         }
@@ -309,10 +319,16 @@
     function reportHeight() {
         setTimeout(() => {
             if (window.Android && Android.setWebViewHeight) {
-                Android.setWebViewHeight(document.documentElement.scrollHeight);
+                const h = Math.max(
+                    document.body ? document.body.scrollHeight : 0,
+                    document.documentElement ? document.documentElement.scrollHeight : 0
+                );
+                Android.setWebViewHeight(h + 12);
             }
-        }, 50);
+        }, 80);
     }
+
+    window.addEventListener('resize', reportHeight);
 
     function notifyChanged() {
         if (window.Android && Android.onJsonChanged) {
