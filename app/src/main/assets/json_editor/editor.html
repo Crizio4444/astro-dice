@@ -31,50 +31,43 @@
             border-bottom: 1px solid #2a2a2a;
         }
         .section-body { padding: 8px; }
-        .row {
+        .selector {
             display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            gap: 3px;
+            align-items: center;
+            gap: 8px;
             padding: 8px 0;
             border-bottom: 1px solid #222;
         }
-        .row:last-child { border-bottom: none; }
-        .label {
-            width: 100%;
+        .selector:last-child { border-bottom: none; }
+        .selector-label {
+            flex-shrink: 0;
             color: #aaa;
             font-size: 12px;
+            width: 52px;
         }
-        .field {
-            width: 100%;
+        .selector-scroll {
+            flex: 1;
+            overflow-x: auto;
+            white-space: nowrap;
+            -webkit-overflow-scrolling: touch;
         }
-        input, textarea, select {
-            background: #0d0d0d;
-            color: #e8e8e8;
-            border: 1px solid #3a3a3a;
-            border-radius: 4px;
-            padding: 5px 6px;
-            font-size: 13px;
-            width: 100%;
-            outline: none;
-        }
-        input:focus, textarea:focus, select:focus { border-color: #5c5c5c; }
-        select { width: auto; }
-        textarea { min-height: 48px; resize: vertical; }
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+        .chip {
+            display: inline-block;
             padding: 5px 10px;
-            border-radius: 4px;
-            cursor: pointer;
+            margin-right: 6px;
+            border-radius: 14px;
+            background: #252525;
+            border: 1px solid #3a3a3a;
+            color: #bbb;
             font-size: 12px;
+            cursor: pointer;
             user-select: none;
         }
-        .btn-add { background: #2e7d32; color: #fff; }
-        .btn-add:hover { background: #388e3c; }
-        .btn-del { background: transparent; color: #ff5252; padding: 4px; }
-        .btn-del:hover { color: #ff8a80; }
+        .chip.active {
+            background: #4a4a4a;
+            border-color: #888;
+            color: #fff;
+        }
         .combo-row {
             display: flex;
             flex-direction: column;
@@ -84,6 +77,22 @@
             border-bottom: 1px solid #222;
         }
         .combo-row:last-child { border-bottom: none; }
+        .label {
+            width: 100%;
+            color: #aaa;
+            font-size: 12px;
+        }
+        input {
+            background: #0d0d0d;
+            color: #e8e8e8;
+            border: 1px solid #3a3a3a;
+            border-radius: 4px;
+            padding: 5px 6px;
+            font-size: 13px;
+            width: 100%;
+            outline: none;
+        }
+        input:focus { border-color: #5c5c5c; }
         .empty-tip { color: #666; font-size: 12px; padding: 4px 0; }
     </style>
 </head>
@@ -134,45 +143,42 @@
         }
     }
 
-    function renderSelect(labelText, options, currentValue, onChange) {
+    function createSelector(labelText, items, currentValue, onSelect) {
         const row = document.createElement('div');
-        row.className = 'row';
+        row.className = 'selector';
         const lbl = document.createElement('div');
-        lbl.className = 'label';
+        lbl.className = 'selector-label';
         lbl.textContent = labelText;
-        const field = document.createElement('div');
-        field.className = 'field';
-        const sel = document.createElement('select');
-        options.forEach(opt => {
-            const option = document.createElement('option');
-            option.value = opt.value;
-            option.textContent = opt.text;
-            if (opt.value === currentValue) option.selected = true;
-            sel.appendChild(option);
+        const scroll = document.createElement('div');
+        scroll.className = 'selector-scroll';
+        items.forEach(item => {
+            const chip = document.createElement('span');
+            chip.className = 'chip';
+            chip.textContent = item.label;
+            if (item.value === currentValue) chip.classList.add('active');
+            chip.onclick = () => {
+                const next = item.value === currentValue ? null : item.value;
+                onSelect(next);
+            };
+            scroll.appendChild(chip);
         });
-        sel.onchange = () => onChange(sel.value);
-        field.appendChild(sel);
         row.appendChild(lbl);
-        row.appendChild(field);
+        row.appendChild(scroll);
         return row;
     }
 
     function renderSignFilter() {
-        const options = [{ value: '', text: '请选择星座' }].concat(
-            SIGNS.map(sign => ({ value: sign, text: sign }))
-        );
-        return renderSelect('选中', options, currentSign || '', value => {
-            currentSign = value || null;
+        const items = SIGNS.map(sign => ({ value: sign, label: sign }));
+        return createSelector('选中星座', items, currentSign, value => {
+            currentSign = value;
             render();
         });
     }
 
     function renderTypeFilter() {
-        const options = [{ value: '', text: '请选择关键词类型' }].concat(
-            TYPES.map(t => ({ value: t.key, text: t.label }))
-        );
-        return renderSelect('选中', options, currentType || '', value => {
-            currentType = value || null;
+        const items = TYPES.map(t => ({ value: t.key, label: t.label }));
+        return createSelector('选中类型', items, currentType, value => {
+            currentType = value;
             render();
         });
     }
