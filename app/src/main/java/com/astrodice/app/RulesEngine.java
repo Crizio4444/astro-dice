@@ -262,7 +262,6 @@ public class RulesEngine {
                 .replace("{house_ruler}", h.optString("ruler", ""))
                 .replace("{dignity}", dignityLine(planet, sign))
                 .replace("{aspect}", aspectLine(sign, house))
-                .replace("{aspect_keyword}", aspectKeyword(aspectName(sign, house)))
                 .replace("{planet_sign_kw}", planetSignKeyword(planet, sign))
                 .replace("{planet_house_kw}", planetHouseKeyword(planet, houseNum))
                 .replace("{sign_house_kw}", signHouseKeyword(sign, houseNum));
@@ -313,11 +312,6 @@ public class RulesEngine {
         JSONObject notes = rules.optJSONObject("aspectNotes");
         String note = notes == null ? "" : notes.optString(name, "");
         return note.isEmpty() ? defaultAspectNote(name) : note;
-    }
-
-    private String aspectKeyword(String name) {
-        JSONObject keywords = rules.optJSONObject("aspectKeywords");
-        return keywords == null ? "" : keywords.optString(name, "");
     }
 
     private String planetSignKeyword(String planet, String sign) {
@@ -474,12 +468,8 @@ public class RulesEngine {
                     .put("7", house("第7宫·夫妻宫", "伴侣与合作", "平流", "金星")).put("8", house("第8宫·疾厄宫", "深层转化", "潜渊", "冥王星"))
                     .put("9", house("第9宫·迁移宫", "远行与信念", "瀑布", "木星")).put("10", house("第10宫·官禄宫", "事业与名望", "深潭", "土星"))
                     .put("11", house("第11宫·福德宫", "朋友与理想", "入海", "天王星")).put("12", house("第12宫·玄秘宫", "潜意识与隐秘", "浪潮", "海王星"));
-            JSONObject ak = new JSONObject()
-                    .put("合相", "同位").put("邻宫", "相邻").put("六合", "相扶")
-                    .put("刑", "相顶").put("拱", "同气").put("冲", "相张").put("梅花", "相错");
             r.put("planets", p).put("signs", s).put("houses", hd)
                     .put("overrides", new JSONObject())
-                    .put("aspectKeywords", ak)
                     .put("planetSignKeywords", new JSONObject())
                     .put("planetHouseKeywords", new JSONObject())
                     .put("signHouseKeywords", new JSONObject())

@@ -127,8 +127,6 @@
         "太阳", "月亮", "水星", "金星", "火星", "木星",
         "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
     ];
-    const ASPECTS = ["合相", "邻宫", "六合", "刑", "拱", "冲", "梅花"];
-
     let rootData = {};
     let currentSign = SIGNS[0];
 
@@ -143,7 +141,6 @@
         if (typeOf(rootData.signs) !== 'object') rootData.signs = {};
         if (typeOf(rootData.houses) !== 'object') rootData.houses = {};
         if (typeOf(rootData.overrides) !== 'object') rootData.overrides = {};
-        if (typeOf(rootData.aspectKeywords) !== 'object') rootData.aspectKeywords = {};
         if (typeOf(rootData.planetSignKeywords) !== 'object') rootData.planetSignKeywords = {};
         if (typeOf(rootData.planetHouseKeywords) !== 'object') rootData.planetHouseKeywords = {};
         if (typeOf(rootData.signHouseKeywords) !== 'object') rootData.signHouseKeywords = {};
@@ -384,30 +381,6 @@
         parent.appendChild(section);
     }
 
-    function renderAspectKeywords(parent) {
-        const { section, body } = createSection('相位耦合关键词');
-        ASPECTS.forEach(aspect => {
-            const row = document.createElement('div');
-            row.className = 'row';
-            const lbl = document.createElement('div');
-            lbl.className = 'label';
-            lbl.textContent = aspect;
-            const field = document.createElement('div');
-            field.className = 'field';
-            const input = document.createElement('input');
-            input.value = rootData.aspectKeywords[aspect] || '';
-            input.oninput = () => {
-                rootData.aspectKeywords[aspect] = input.value;
-                notifyChanged();
-            };
-            field.appendChild(input);
-            row.appendChild(lbl);
-            row.appendChild(field);
-            body.appendChild(row);
-        });
-        parent.appendChild(section);
-    }
-
     function renderKeywordSection(parent, title, collection, renderAddRow) {
         const { section, body } = createSection(title);
         const keys = Object.keys(collection);
@@ -533,7 +506,6 @@
         renderSignAttributes(root);
         renderOverrides(root);
         renderHouseRulers(root);
-        renderAspectKeywords(root);
         renderPlanetSignKeywords(root);
         renderPlanetHouseKeywords(root);
         renderSignHouseKeywords(root);
