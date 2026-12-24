@@ -4,53 +4,306 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>占星骰子规则编辑器</title>
-    <link rel="stylesheet" href="jsoneditor.min.css">
     <style>
+        * { box-sizing: border-box; }
         html, body {
             margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
+            padding: 6px;
             background: #121212;
-            overflow: hidden;
+            color: #e8e8e8;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
         }
-        #container {
+        table {
             width: 100%;
-            height: 100%;
-            /* 在深色 App 内把浅色主题反转为深色 */
-            filter: invert(1) hue-rotate(180deg);
+            border-collapse: collapse;
+            margin: 4px 0;
         }
+        td, th {
+            padding: 4px 6px;
+            border: 1px solid #2a2a2a;
+            vertical-align: top;
+        }
+        .key-cell {
+            width: 32%;
+            background: #1a1a1a;
+            color: #ffffff;
+        }
+        .val-cell {
+            width: 68%;
+            background: #161616;
+        }
+        input, textarea, select {
+            background: #000000;
+            color: #e8e8e8;
+            border: 1px solid #444;
+            padding: 5px;
+            font-size: 13px;
+            width: 100%;
+        }
+        textarea { min-height: 48px; resize: vertical; }
+        select { width: auto; }
+        .btn {
+            display: inline-block;
+            padding: 2px 8px;
+            margin: 2px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            user-select: none;
+        }
+        .btn-add { background: #2e7d32; color: #fff; }
+        .btn-del { background: #c62828; color: #fff; }
+        .btn-add:hover { opacity: 0.9; }
+        .btn-del:hover { opacity: 0.9; }
+        .null-tag { color: #888; font-style: italic; }
+        .toolbar { text-align: right; margin-bottom: 6px; }
     </style>
 </head>
 <body>
-<div id="container"></div>
-<script src="jsoneditor.min.js"></script>
+<div id="root"></div>
 <script>
-    const container = document.getElementById('container');
-    const editor = new JSONEditor(container, {
-        mode: 'tree',
-        modes: ['tree', 'code', 'text'],
-        onChangeJSON: function () {
-            if (window.Android && Android.onJsonChanged) {
-                Android.onJsonChanged();
-            }
+    let rootData = {};
+
+    function typeOf(v) {
+        if (v === null) return 'null';
+        if (Array.isArray(v)) return 'array';
+        return typeof v;
+    }
+
+    function defaultValue(type) {
+        if (type === 'object') return {};
+        if (type === 'array') return [];
+        if (type === 'boolean') return false;
+        if (type === 'number') return 0;
+        if (type === 'null') return null;
+        return '';
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderTypeSelector(currentType, onChange) {
+        const types = ['string', 'number', 'boolean', 'null', 'object', 'array'];
+        const sel = document.createElement('select');
+        sel.className = 'btn';
+        types.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t;
+            opt.textContent = t;
+            if (t === currentType) opt.selected = true;
+            sel.appendChild(opt);
+        });
+        sel.onchange = () => onChange(sel.value);
+        return sel;
+    }
+
+    function renderPrimitiveEditor(value, onChange) {
+        const wrap = document.createElement('div');
+        const t = typeOf(value);
+        if (t === 'boolean') {
+            const sel = document.createElement('select');
+            ['true', 'false'].forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                opt.textContent = v;
+                if ((value && v === 'true') || (!value && v === 'false')) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            sel.onchange = () => onChange(sel.value === 'true');
+            wrap.appendChild(sel);
+        } else if (t === 'number') {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.value = value;
+            input.oninput = () => {
+                const n = Number(input.value);
+                onChange(isNaN(n) ? 0 : n);
+            };
+            wrap.appendChild(input);
+        } else if (t === 'null') {
+            const span = document.createElement('span');
+            span.className = 'null-tag';
+            span.textContent = 'null';
+            wrap.appendChild(span);
+        } else {
+            const isLong = String(value).length > 40 || String(value).indexOf('\n') >= 0;
+            const input = document.createElement(isLong ? 'textarea' : 'input');
+            input.value = value;
+            input.oninput = () => onChange(input.value);
+            wrap.appendChild(input);
         }
-    });
+        return wrap;
+    }
+
+    function renderValue(value, parent, onChange) {
+        parent.innerHTML = '';
+        const t = typeOf(value);
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.alignItems = 'flex-start';
+        row.style.gap = '6px';
+
+        if (t === 'object') {
+            renderObject(value, parent, false);
+        } else if (t === 'array') {
+            renderArray(value, parent);
+        } else {
+            const editor = renderPrimitiveEditor(value, onChange);
+            row.appendChild(editor);
+            const typeSel = renderTypeSelector(t, newType => {
+                onChange(defaultValue(newType));
+                renderValue(defaultValue(newType), parent, onChange);
+            });
+            typeSel.style.flexShrink = '0';
+            row.appendChild(typeSel);
+            parent.appendChild(row);
+        }
+    }
+
+    function renderObject(obj, parent, isRoot) {
+        parent.innerHTML = '';
+        const table = document.createElement('table');
+        const keys = Object.keys(obj);
+        if (keys.length === 0) {
+            const empty = document.createElement('div');
+            empty.textContent = isRoot ? '（空对象）' : '（空）';
+            empty.style.color = '#666';
+            parent.appendChild(empty);
+        }
+        keys.forEach(key => {
+            const tr = document.createElement('tr');
+            const keyTd = document.createElement('td');
+            keyTd.className = 'key-cell';
+            const keyInput = document.createElement('input');
+            keyInput.value = key;
+            keyInput.onchange = () => {
+                const newKey = keyInput.value.trim();
+                if (newKey && newKey !== key) {
+                    obj[newKey] = obj[key];
+                    delete obj[key];
+                    render();
+                }
+            };
+            keyTd.appendChild(keyInput);
+
+            const valTd = document.createElement('td');
+            valTd.className = 'val-cell';
+            renderValue(obj[key], valTd, newVal => {
+                obj[key] = newVal;
+                notifyChanged();
+            });
+
+            const actTd = document.createElement('td');
+            actTd.style.width = '34px';
+            actTd.style.border = 'none';
+            actTd.style.background = 'transparent';
+            const del = document.createElement('span');
+            del.className = 'btn btn-del';
+            del.textContent = '删';
+            del.onclick = () => {
+                delete obj[key];
+                render();
+            };
+            actTd.appendChild(del);
+
+            tr.appendChild(keyTd);
+            tr.appendChild(valTd);
+            tr.appendChild(actTd);
+            table.appendChild(tr);
+        });
+        parent.appendChild(table);
+
+        const add = document.createElement('span');
+        add.className = 'btn btn-add';
+        add.textContent = '+ 添加字段';
+        add.onclick = () => {
+            let i = 1;
+            while (obj.hasOwnProperty('newKey' + i)) i++;
+            obj['newKey' + i] = '';
+            render();
+        };
+        parent.appendChild(add);
+    }
+
+    function renderArray(arr, parent) {
+        parent.innerHTML = '';
+        const table = document.createElement('table');
+        if (arr.length === 0) {
+            const empty = document.createElement('div');
+            empty.textContent = '（空数组）';
+            empty.style.color = '#666';
+            parent.appendChild(empty);
+        }
+        arr.forEach((item, idx) => {
+            const tr = document.createElement('tr');
+            const idxTd = document.createElement('td');
+            idxTd.className = 'key-cell';
+            idxTd.style.width = '40px';
+            idxTd.textContent = idx;
+
+            const valTd = document.createElement('td');
+            valTd.className = 'val-cell';
+            renderValue(item, valTd, newVal => {
+                arr[idx] = newVal;
+                notifyChanged();
+            });
+
+            const actTd = document.createElement('td');
+            actTd.style.width = '34px';
+            actTd.style.border = 'none';
+            actTd.style.background = 'transparent';
+            const del = document.createElement('span');
+            del.className = 'btn btn-del';
+            del.textContent = '删';
+            del.onclick = () => {
+                arr.splice(idx, 1);
+                render();
+            };
+            actTd.appendChild(del);
+
+            tr.appendChild(idxTd);
+            tr.appendChild(valTd);
+            tr.appendChild(actTd);
+            table.appendChild(tr);
+        });
+        parent.appendChild(table);
+
+        const add = document.createElement('span');
+        add.className = 'btn btn-add';
+        add.textContent = '+ 添加项';
+        add.onclick = () => {
+            arr.push('');
+            render();
+        };
+        parent.appendChild(add);
+    }
+
+    function render() {
+        const root = document.getElementById('root');
+        root.innerHTML = '';
+        renderObject(rootData, root, true);
+    }
+
+    function notifyChanged() {
+        if (window.Android && Android.onJsonChanged) {
+            Android.onJsonChanged();
+        }
+    }
 
     window.setRules = function (jsonText) {
         try {
-            editor.set(JSON.parse(jsonText));
+            rootData = JSON.parse(jsonText);
+            if (typeOf(rootData) !== 'object') rootData = {};
         } catch (e) {
-            editor.set({});
+            rootData = {};
         }
+        render();
     };
 
     window.getRules = function () {
-        try {
-            return JSON.stringify(editor.get());
-        } catch (e) {
-            return '';
-        }
+        return JSON.stringify(rootData);
     };
 </script>
 </body>
