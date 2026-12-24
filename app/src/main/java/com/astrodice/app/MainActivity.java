@@ -592,7 +592,12 @@ public class MainActivity extends Activity {
     private void applyAstrologerOpen() {
         astrologerBody.setVisibility(astrologerOpen ? View.VISIBLE : View.GONE);
         astrologerArrow.setText(astrologerOpen ? "▾" : "▸");
-        if (astrologerOpen) loadRulesIntoEditor();
+        if (astrologerOpen) {
+            webCustomRules.post(() -> {
+                webCustomRules.requestLayout();
+                loadRulesIntoEditor();
+            });
+        }
     }
 
     private void setupCustomRulesEditor() {
@@ -609,11 +614,31 @@ public class MainActivity extends Activity {
                 loadRulesIntoEditor();
             }
         });
-        webCustomRules.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                v.getParent().requestDisallowInterceptTouchEvent(false);
+        webCustomRules.setOnTouchListener(new View.OnTouchListener() {
+            private float lastX, lastY;
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        lastX = event.getX();
+                        lastY = event.getY();
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(event.getX() - lastX);
+                        float dy = Math.abs(event.getY() - lastY);
+                        if (dy > dx) {
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                        } else if (dx > dy) {
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        break;
+                }
+                return false;
             }
-            return false;
         });
         webCustomRules.loadUrl("file:///android_asset/json_editor/editor.html");
     }

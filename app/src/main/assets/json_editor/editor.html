@@ -13,9 +13,9 @@
             color: #e0e0e0;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             font-size: 13px;
-            line-height: 1.4;
+            line-height: 1.45;
         }
-        #root { padding: 8px 8px 16px 8px; }
+        #root { padding: 8px 8px 20px 8px; }
         .section {
             background: #1a1a1a;
             border: 1px solid #2a2a2a;
@@ -33,37 +33,16 @@
         .section-body { padding: 8px; }
         .selector {
             display: flex;
-            align-items: stretch;
-            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
             padding: 8px 0;
             border-bottom: 1px solid #222;
-            min-height: 36px;
         }
         .selector:last-child { border-bottom: none; }
-        .selector-scroll {
-            flex: 1;
-            overflow-x: auto;
-            white-space: nowrap;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 4px;
-        }
-        .selector-label {
-            flex-shrink: 0;
-            color: #aaa;
-            font-size: 12px;
-            width: 52px;
-        }
-        .selector-scroll {
-            flex: 1;
-            overflow-x: auto;
-            white-space: nowrap;
-            -webkit-overflow-scrolling: touch;
-        }
         .chip {
             display: inline-block;
-            vertical-align: middle;
             padding: 5px 10px;
-            margin-right: 6px;
             border-radius: 14px;
             background: #252525;
             border: 1px solid #3a3a3a;
@@ -74,8 +53,8 @@
             user-select: none;
         }
         .chip.active {
-            background: #4a4a4a;
-            border-color: #888;
+            background: #5a5a5a;
+            border-color: #aaa;
             color: #fff;
         }
         .combo-row {
@@ -97,7 +76,7 @@
             color: #e8e8e8;
             border: 1px solid #3a3a3a;
             border-radius: 4px;
-            padding: 5px 6px;
+            padding: 7px 6px;
             font-size: 13px;
             width: 100%;
             outline: none;
@@ -125,6 +104,7 @@
     let rootData = {};
     let currentSign = null;
     let currentType = null;
+    let currentPlanet = null;
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -153,17 +133,9 @@
         }
     }
 
-    function createSelector(labelText, items, currentValue, onSelect) {
-        const row = document.createElement('div');
-        row.className = 'selector';
-        if (labelText) {
-            const lbl = document.createElement('div');
-            lbl.className = 'selector-label';
-            lbl.textContent = labelText;
-            row.appendChild(lbl);
-        }
-        const scroll = document.createElement('div');
-        scroll.className = 'selector-scroll';
+    function createChipGroup(items, currentValue, onSelect) {
+        const group = document.createElement('div');
+        group.className = 'selector';
         items.forEach(item => {
             const chip = document.createElement('span');
             chip.className = 'chip';
@@ -173,15 +145,14 @@
                 const next = item.value === currentValue ? null : item.value;
                 onSelect(next);
             };
-            scroll.appendChild(chip);
+            group.appendChild(chip);
         });
-        row.appendChild(scroll);
-        return row;
+        return group;
     }
 
     function renderSignFilter() {
         const items = SIGNS.map(sign => ({ value: sign, label: sign }));
-        return createSelector('', items, currentSign, value => {
+        return createChipGroup(items, currentSign, value => {
             currentSign = value;
             render();
         });
@@ -189,8 +160,9 @@
 
     function renderTypeFilter() {
         const items = TYPES.map(t => ({ value: t.key, label: t.label }));
-        return createSelector('', items, currentType, value => {
+        return createChipGroup(items, currentType, value => {
             currentType = value;
+            if (value === 'planetHouse' && !currentPlanet) currentPlanet = PLANETS[0];
             render();
         });
     }
@@ -249,37 +221,38 @@
     }
 
     function renderPlanetHouseList(parent) {
-        const { section, body } = createSection('行星落宫关键词');
         const collection = rootData.planetHouseKeywords || {};
-        PLANETS.forEach(p => {
+        if (!currentPlanet) currentPlanet = PLANETS[0];
+
+        const filter = createChipGroup(
+            PLANETS.map(p => ({ value: p, label: p })),
+            currentPlanet,
+            value => {
+                currentPlanet = value || PLANETS[0];
+                render();
+            }
+        );
+        filter.style.marginBottom = '8px';
+        parent.appendChild(filter);
+
+        const { section, body } = createSection('行星落宫关键词（' + currentPlanet + '）');
+        for (let h = 1; h <= 12; h++) {
+            const key = currentPlanet + '|' + h + '宫';
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = p;
-            const inner = document.createElement('div');
-            for (let h = 1; h <= 12; h++) {
-                const key = p + '|' + h + '宫';
-                const line = document.createElement('div');
-                line.className = 'combo-row';
-                line.style.padding = '4px 0';
-                const houseLbl = document.createElement('div');
-                houseLbl.className = 'label';
-                houseLbl.textContent = '第' + h + '宫';
-                const input = document.createElement('input');
-                input.value = collection[key] || '';
-                input.oninput = () => {
-                    collection[key] = input.value;
-                    notifyChanged();
-                };
-                line.appendChild(houseLbl);
-                line.appendChild(input);
-                inner.appendChild(line);
-            }
+            lbl.textContent = '第' + h + '宫';
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
             row.appendChild(lbl);
-            row.appendChild(inner);
+            row.appendChild(input);
             body.appendChild(row);
-        });
+        }
         parent.appendChild(section);
     }
 
@@ -324,7 +297,7 @@
                         document.body ? document.body.scrollHeight : 0,
                         document.documentElement ? document.documentElement.scrollHeight : 0
                     );
-                    Android.setWebViewHeight(h + 24);
+                    Android.setWebViewHeight(h + 32);
                 }
             }, 150);
         });
