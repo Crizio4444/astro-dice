@@ -363,62 +363,124 @@
             android:orientation="vertical"
             android:padding="14dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="占星师专属功能"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_astrologer_status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="当前使用：内置规则"
-                android:textColor="#99FFFFFF"
-                android:textSize="12sp" />
-
             <LinearLayout
+                android:id="@+id/astrologer_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:background="@android:color/transparent"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btn_import_rules"
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/btn_bg"
-                    android:text="导入规则"
-                    android:textColor="#000000"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btn_export_rules"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/btn_bg"
-                    android:text="导出规则"
-                    android:textColor="#000000"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btn_reset_rules"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/btn_bg_outline"
-                    android:text="恢复内置"
+                    android:text="占星师专属功能"
                     android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/astrologer_arrow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="2dp"
+                    android:text="▸"
+                    android:textColor="#99FFFFFF"
+                    android:textSize="18sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/astrologer_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_astrologer_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="当前使用：内置规则"
+                    android:textColor="#99FFFFFF"
                     android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="编辑下方 JSON 后点击保存即可生成自定义规则"
+                    android:textColor="#77FFFFFF"
+                    android:textSize="11sp" />
+
+                <EditText
+                    android:id="@+id/et_custom_rules"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/card_bg"
+                    android:gravity="top|start"
+                    android:hint="自定义规则 JSON"
+                    android:minLines="6"
+                    android:padding="10dp"
+                    android:textColor="#E8E8E8"
+                    android:textColorHint="#66FFFFFF"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_save_rules"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg"
+                        android:text="保存"
+                        android:textColor="#000000"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/btn_import_rules"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg"
+                        android:text="导入"
+                        android:textColor="#000000"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/btn_export_rules"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg"
+                        android:text="导出"
+                        android:textColor="#000000"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/btn_reset_rules"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg_outline"
+                        android:text="恢复内置"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

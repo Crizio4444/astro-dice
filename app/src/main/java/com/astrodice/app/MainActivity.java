@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
+    private static final String KEY_ASTROLOGER_OPEN = "astrologer_open";
     private static final int REQUEST_CREATE_DOC = 100;
     private static final int REQUEST_IMPORT_RULES = 101;
     private static final int REQUEST_EXPORT_RULES = 102;
@@ -77,7 +78,11 @@ public class MainActivity extends Activity {
     private TextView tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnInterpret;
     private TextView tvAstrologerStatus;
-    private Button btnImportRules, btnExportRules, btnResetRules;
+    private TextView astrologerArrow;
+    private LinearLayout astrologerBody;
+    private EditText etCustomRules;
+    private Button btnSaveRules, btnImportRules, btnExportRules, btnResetRules;
+    private boolean astrologerOpen;
 
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
@@ -133,6 +138,10 @@ public class MainActivity extends Activity {
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
         btnInterpret = findViewById(R.id.btn_interpret);
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
+        astrologerArrow = findViewById(R.id.astrologer_arrow);
+        astrologerBody = findViewById(R.id.astrologer_body);
+        etCustomRules = findViewById(R.id.et_custom_rules);
+        btnSaveRules = findViewById(R.id.btn_save_rules);
         btnImportRules = findViewById(R.id.btn_import_rules);
         btnExportRules = findViewById(R.id.btn_export_rules);
         btnResetRules = findViewById(R.id.btn_reset_rules);
@@ -152,9 +161,17 @@ public class MainActivity extends Activity {
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
         btnInterpret.setOnClickListener(v -> interpretCurrent());
+        btnSaveRules.setOnClickListener(v -> saveCustomRules());
         btnImportRules.setOnClickListener(v -> importCustomRules());
         btnExportRules.setOnClickListener(v -> exportCustomRules());
         btnResetRules.setOnClickListener(v -> resetCustomRules());
+        astrologerOpen = sp().getBoolean(KEY_ASTROLOGER_OPEN, false);
+        applyAstrologerOpen();
+        findViewById(R.id.astrologer_header).setOnClickListener(v -> {
+            astrologerOpen = !astrologerOpen;
+            sp().edit().putBoolean(KEY_ASTROLOGER_OPEN, astrologerOpen).apply();
+            applyAstrologerOpen();
+        });
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
         applySettingsOpen();
         findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
@@ -174,6 +191,7 @@ public class MainActivity extends Activity {
 
         renderHistory();
         refreshAstrologerStatus();
+        refreshCustomRulesEditor();
     }
 
     // ---------- 掷骰 ----------
@@ -565,9 +583,36 @@ public class MainActivity extends Activity {
 
     // ---------- 占星师专属功能：自定义规则 ----------
 
+    private void applyAstrologerOpen() {
+        astrologerBody.setVisibility(astrologerOpen ? View.VISIBLE : View.GONE);
+        astrologerArrow.setText(astrologerOpen ? "▾" : "▸");
+        if (astrologerOpen) refreshCustomRulesEditor();
+    }
+
     private void refreshAstrologerStatus() {
         tvAstrologerStatus.setText(rulesEngine.hasCustomRules()
                 ? "当前使用：自定义规则" : "当前使用：内置规则");
+    }
+
+    private void refreshCustomRulesEditor() {
+        try {
+            JSONObject r = rulesEngine.rules();
+            if (r != null) etCustomRules.setText(r.toString(2));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void saveCustomRules() {
+        String json = etCustomRules.getText().toString().trim();
+        String error = rulesEngine.setCustomRules(json);
+        if (error == null) {
+            refreshAstrologerStatus();
+            clearCurrentResult();
+            renderHistory();
+            toast("自定义规则已保存并生效");
+        } else {
+            toast("规则保存失败：" + error);
+        }
     }
 
     private void importCustomRules() {
@@ -603,6 +648,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("确定", (d, which) -> {
                     rulesEngine.clearCustomRules();
                     refreshAstrologerStatus();
+                    refreshCustomRulesEditor();
                     clearCurrentResult();
                     toast("已恢复内置规则");
                 })
@@ -747,6 +793,7 @@ public class MainActivity extends Activity {
                 handler.post(() -> {
                     if (msg == null) {
                         refreshAstrologerStatus();
+                        refreshCustomRulesEditor();
                         clearCurrentResult();
                         renderHistory();
                         toast("自定义规则已导入并生效");
