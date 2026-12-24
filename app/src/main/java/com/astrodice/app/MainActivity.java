@@ -52,7 +52,6 @@ public class MainActivity extends Activity {
     private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
-    private static final String KEY_ASTROLOGER_OPEN = "astrologer_open";
     private static final int REQUEST_CREATE_DOC = 100;
     private static final int REQUEST_IMPORT_RULES = 101;
     private static final int REQUEST_EXPORT_RULES = 102;
@@ -171,11 +170,10 @@ public class MainActivity extends Activity {
         btnImportRules.setOnClickListener(v -> importCustomRules());
         btnExportRules.setOnClickListener(v -> exportCustomRules());
         btnResetRules.setOnClickListener(v -> resetCustomRules());
-        astrologerOpen = sp().getBoolean(KEY_ASTROLOGER_OPEN, false);
+        astrologerOpen = false;
         applyAstrologerOpen();
         findViewById(R.id.astrologer_header).setOnClickListener(v -> {
             astrologerOpen = !astrologerOpen;
-            sp().edit().putBoolean(KEY_ASTROLOGER_OPEN, astrologerOpen).apply();
             applyAstrologerOpen();
         });
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);

@@ -155,11 +155,7 @@
                 rootData.houses[k] = { name: "第" + i + "宫", kw: "", phase: "", domain: "", ruler: "" };
             }
         }
-        ASPECTS.forEach(a => {
-            if (typeOf(rootData.aspectKeywords[a]) !== 'string') {
-                rootData.aspectKeywords[a] = "";
-            }
-        });
+
     }
 
     function renderTabs() {

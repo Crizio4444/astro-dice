@@ -476,8 +476,10 @@ public class RulesEngine {
                     .put("template",
                             "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
                                     + "【关键词】{planet_kw} · {sign_kw} · {house_kw}\n"
-                                    + "【庙旺】{dignity}\n"
-                                    + "【相位】{aspect}\n\n"
+                                    + "【宫主星】{house_ruler}\n"
+                                    + "【行星落座】{planet_sign_kw}\n"
+                                    + "【行星落宫】{planet_house_kw}\n"
+                                    + "【星座宫位】{sign_house_kw}\n\n"
                                     + "【综合】{combo}");
         } catch (Exception ignored) {
         }
