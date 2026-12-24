@@ -694,6 +694,20 @@ public class MainActivity extends Activity {
                 }
                 lp.height = heightPx;
                 webCustomRules.setLayoutParams(lp);
+                webCustomRules.requestLayout();
+                View parent = (View) webCustomRules.getParent();
+                if (parent != null) {
+                    parent.requestLayout();
+                    parent.postInvalidate();
+                }
+                webCustomRules.postDelayed(() -> {
+                    ViewGroup.LayoutParams lp2 = webCustomRules.getLayoutParams();
+                    if (lp2 != null && lp2.height != heightPx) {
+                        lp2.height = heightPx;
+                        webCustomRules.setLayoutParams(lp2);
+                    }
+                    webCustomRules.requestLayout();
+                }, 100);
             });
         }
     }

@@ -32,14 +32,16 @@
         }
         .section-body { padding: 8px; }
         .selector {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
             padding: 8px 0;
             border-bottom: 1px solid #222;
         }
         .selector:last-child { border-bottom: none; }
         .chip {
+            width: calc(33.333% - 4px);
+            margin: 2px;
             padding: 6px 2px;
             border-radius: 4px;
             background: #252525;
