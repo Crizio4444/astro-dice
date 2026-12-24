@@ -259,8 +259,10 @@ public class RulesEngine {
                 .replace("{house_domain}", h.optString("domain", ""))
                 .replace("{house_phase}", h.optString("phase", ""))
                 .replace("{house_kw}", h.optString("kw", ""))
+                .replace("{house_ruler}", h.optString("ruler", ""))
                 .replace("{dignity}", dignityLine(planet, sign))
-                .replace("{aspect}", aspectLine(sign, house));
+                .replace("{aspect}", aspectLine(sign, house))
+                .replace("{aspect_keyword}", aspectKeyword(aspectName(sign, house)));
     }
 
     private String dignityStatus(String planet, String sign) {
@@ -308,6 +310,11 @@ public class RulesEngine {
         JSONObject notes = rules.optJSONObject("aspectNotes");
         String note = notes == null ? "" : notes.optString(name, "");
         return note.isEmpty() ? defaultAspectNote(name) : note;
+    }
+
+    private String aspectKeyword(String name) {
+        JSONObject keywords = rules.optJSONObject("aspectKeywords");
+        return keywords == null ? "" : keywords.optString(name, "");
     }
 
     private static String defaultAspectNote(String name) {
@@ -443,14 +450,18 @@ public class RulesEngine {
                     .put("射手座", sign("火象", "变动宫", "乐观直率", "直率")).put("摩羯座", sign("土象", "基本宫", "克制务实", "务实"))
                     .put("水瓶座", sign("风象", "固定宫", "理性疏离", "疏离")).put("双鱼座", sign("水象", "变动宫", "共情浪漫", "浪漫"));
             JSONObject hd = new JSONObject()
-                    .put("1", house("第1宫·命宫", "自我形象", "命宫")).put("2", house("第2宫·财帛宫", "金钱与价值", "财帛"))
-                    .put("3", house("第3宫·兄弟宫", "沟通与学习", "兄弟")).put("4", house("第4宫·田宅宫", "家庭与归属", "田宅"))
-                    .put("5", house("第5宫·子女宫", "恋爱与创作", "子女")).put("6", house("第6宫·奴仆宫", "工作与健康", "奴仆"))
-                    .put("7", house("第7宫·夫妻宫", "伴侣与合作", "夫妻")).put("8", house("第8宫·疾厄宫", "深层转化", "疾厄"))
-                    .put("9", house("第9宫·迁移宫", "远行与信念", "迁移")).put("10", house("第10宫·官禄宫", "事业与名望", "官禄"))
-                    .put("11", house("第11宫·福德宫", "朋友与理想", "福德")).put("12", house("第12宫·玄秘宫", "潜意识与隐秘", "玄秘"));
+                    .put("1", house("第1宫·命宫", "自我形象", "命宫", "火星")).put("2", house("第2宫·财帛宫", "金钱与价值", "财帛", "金星"))
+                    .put("3", house("第3宫·兄弟宫", "沟通与学习", "兄弟", "水星")).put("4", house("第4宫·田宅宫", "家庭与归属", "田宅", "月亮"))
+                    .put("5", house("第5宫·子女宫", "恋爱与创作", "子女", "太阳")).put("6", house("第6宫·奴仆宫", "工作与健康", "奴仆", "水星"))
+                    .put("7", house("第7宫·夫妻宫", "伴侣与合作", "夫妻", "金星")).put("8", house("第8宫·疾厄宫", "深层转化", "疾厄", "冥王星"))
+                    .put("9", house("第9宫·迁移宫", "远行与信念", "迁移", "木星")).put("10", house("第10宫·官禄宫", "事业与名望", "官禄", "土星"))
+                    .put("11", house("第11宫·福德宫", "朋友与理想", "福德", "天王星")).put("12", house("第12宫·玄秘宫", "潜意识与隐秘", "玄秘", "海王星"));
+            JSONObject ak = new JSONObject()
+                    .put("合相", "同位").put("邻宫", "相邻").put("六合", "相扶")
+                    .put("刑", "相顶").put("拱", "同气").put("冲", "相张").put("梅花", "相错");
             r.put("planets", p).put("signs", s).put("houses", hd)
                     .put("overrides", new JSONObject())
+                    .put("aspectKeywords", ak)
                     .put("template",
                             "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
                                     + "【关键词】{planet_kw} · {sign_kw} · {house_kw}\n"
@@ -471,8 +482,8 @@ public class RulesEngine {
                 .put("element", element).put("mode", mode).put("style", style).put("kw", kw);
     }
 
-    private static JSONObject house(String name, String domain, String kw) throws Exception {
-        return new JSONObject().put("name", name).put("domain", domain).put("kw", kw);
+    private static JSONObject house(String name, String domain, String kw, String ruler) throws Exception {
+        return new JSONObject().put("name", name).put("domain", domain).put("kw", kw).put("ruler", ruler);
     }
 
     // ---------- 工具方法 ----------
