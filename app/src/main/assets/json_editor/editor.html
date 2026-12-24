@@ -102,9 +102,9 @@
         { key: 'signHouse', label: '星座宫位' }
     ];
     let rootData = {};
-    let currentSign = null;
-    let currentType = null;
-    let currentPlanet = null;
+    let currentSign = SIGNS[0];
+    let currentType = TYPES[0].key;
+    let currentPlanet = PLANETS[0];
 
     function typeOf(v) {
         if (v === null) return 'null';
