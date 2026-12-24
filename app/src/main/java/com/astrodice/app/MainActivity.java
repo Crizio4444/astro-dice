@@ -27,6 +27,8 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.SecureRandom;
 import java.util.HashSet;
@@ -47,6 +49,8 @@ public class MainActivity extends Activity {
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
     private static final int REQUEST_CREATE_DOC = 100;
+    private static final int REQUEST_IMPORT_RULES = 101;
+    private static final int REQUEST_EXPORT_RULES = 102;
 
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
@@ -72,6 +76,8 @@ public class MainActivity extends Activity {
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnInterpret;
+    private TextView tvAstrologerStatus;
+    private Button btnImportRules, btnExportRules, btnResetRules;
 
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
@@ -126,6 +132,10 @@ public class MainActivity extends Activity {
         btnClearHistory = findViewById(R.id.btn_clear_history);
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
         btnInterpret = findViewById(R.id.btn_interpret);
+        tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
+        btnImportRules = findViewById(R.id.btn_import_rules);
+        btnExportRules = findViewById(R.id.btn_export_rules);
+        btnResetRules = findViewById(R.id.btn_reset_rules);
 
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
@@ -142,6 +152,9 @@ public class MainActivity extends Activity {
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
         btnInterpret.setOnClickListener(v -> interpretCurrent());
+        btnImportRules.setOnClickListener(v -> importCustomRules());
+        btnExportRules.setOnClickListener(v -> exportCustomRules());
+        btnResetRules.setOnClickListener(v -> resetCustomRules());
         settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
         applySettingsOpen();
         findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
@@ -160,6 +173,7 @@ public class MainActivity extends Activity {
         applyHistoryFilter();
 
         renderHistory();
+        refreshAstrologerStatus();
     }
 
     // ---------- 掷骰 ----------
@@ -549,6 +563,66 @@ public class MainActivity extends Activity {
         toast(removed > 0 ? "已清空非收藏历史" : "没有可清空的非收藏历史");
     }
 
+    // ---------- 占星师专属功能：自定义规则 ----------
+
+    private void refreshAstrologerStatus() {
+        tvAstrologerStatus.setText(rulesEngine.hasCustomRules()
+                ? "当前使用：自定义规则" : "当前使用：内置规则");
+    }
+
+    private void importCustomRules() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("application/json");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_RULES);
+        } catch (Exception e) {
+            toast("未找到文件选择器");
+        }
+    }
+
+    private void exportCustomRules() {
+        if (!rulesEngine.hasCustomRules()) {
+            toast("没有自定义规则可导出");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_custom_rules.json");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_RULES);
+        } catch (Exception e) {
+            toast("无法打开导出界面");
+        }
+    }
+
+    private void resetCustomRules() {
+        new AlertDialog.Builder(this)
+                .setTitle("恢复内置规则")
+                .setMessage("确定要清除自定义规则并恢复内置规则吗？")
+                .setPositiveButton("确定", (d, which) -> {
+                    rulesEngine.clearCustomRules();
+                    refreshAstrologerStatus();
+                    clearCurrentResult();
+                    toast("已恢复内置规则");
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void clearCurrentResult() {
+        currentHistoryId = null;
+        currentHead = null;
+        currentCombo = null;
+        currentPlanet = null;
+        currentSign = null;
+        currentHouse = null;
+        currentQuestion = null;
+        currentAiTextPresent = false;
+        currentAiRequested = false;
+        resultCard.setVisibility(View.GONE);
+    }
+
     // ---------- 导出收藏为 Word (.docx) ----------
 
     private void exportFavorites() {
@@ -642,22 +716,55 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_CREATE_DOC || resultCode != Activity.RESULT_OK || data == null) return;
+        if (resultCode != Activity.RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (uri == null) return;
-        new Thread(() -> {
-            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                docxExporter.generate(out, pendingExportIds, historyStore.all());
+
+        if (requestCode == REQUEST_CREATE_DOC) {
+            new Thread(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    docxExporter.generate(out, pendingExportIds, historyStore.all());
+                    handler.post(() -> {
+                        toast("收藏已导出");
+                        openDocxForEdit(uri);
+                    });
+                } catch (Exception e) {
+                    handler.post(() -> toast("导出失败：" + e.getMessage()));
+                } finally {
+                    pendingExportIds = null;
+                }
+            }).start();
+        } else if (requestCode == REQUEST_IMPORT_RULES) {
+            new Thread(() -> {
+                String error = null;
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    String json = readAll(in);
+                    error = rulesEngine.setCustomRules(json);
+                } catch (Exception e) {
+                    error = e.getMessage();
+                }
+                final String msg = error;
                 handler.post(() -> {
-                    toast("收藏已导出");
-                    openDocxForEdit(uri);
+                    if (msg == null) {
+                        refreshAstrologerStatus();
+                        clearCurrentResult();
+                        renderHistory();
+                        toast("自定义规则已导入并生效");
+                    } else {
+                        toast("规则导入失败：" + msg);
+                    }
                 });
-            } catch (Exception e) {
-                handler.post(() -> toast("导出失败：" + e.getMessage()));
-            } finally {
-                pendingExportIds = null;
-            }
-        }).start();
+            }).start();
+        } else if (requestCode == REQUEST_EXPORT_RULES) {
+            new Thread(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    rulesEngine.exportCustomRules(out);
+                    handler.post(() -> toast("自定义规则已导出"));
+                } catch (Exception e) {
+                    handler.post(() -> toast("规则导出失败：" + e.getMessage()));
+                }
+            }).start();
+        }
     }
 
     private void openDocxForEdit(Uri uri) {
@@ -689,5 +796,15 @@ public class MainActivity extends Activity {
             if (arr[i].equals(v)) return i;
         }
         return 0;
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream is = in) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) != -1) out.write(buf, 0, n);
+        }
+        return out.toString("UTF-8");
     }
 }

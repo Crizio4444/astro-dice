@@ -11,7 +11,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -31,7 +34,10 @@ public class RulesEngine {
     private static final String[] ASPECT_NAMES =
             {"合相", "邻宫", "六合", "刑", "拱", "梅花", "冲", "梅花", "拱", "刑", "六合", "邻宫"};
 
+    private static final String CUSTOM_RULES_FILE = "custom_rules.json";
+
     private final Context context;
+    private final File customFile;
     private JSONObject rules;
     private String loadError;
     private Map<String, JSONObject> planetMap, signMap, houseMap;
@@ -42,6 +48,7 @@ public class RulesEngine {
 
     public RulesEngine(Context context) {
         this.context = context;
+        this.customFile = context.getFileStreamPath(CUSTOM_RULES_FILE);
     }
 
     public boolean isLoaded() {
@@ -52,8 +59,34 @@ public class RulesEngine {
         return rules;
     }
 
+    public String getLoadError() {
+        return loadError;
+    }
+
+    public boolean hasCustomRules() {
+        return customFile.exists();
+    }
+
     public void load() {
         String json = null;
+        // 优先加载占星师自定义规则
+        if (customFile.exists()) {
+            try {
+                json = readAll(context.openFileInput(CUSTOM_RULES_FILE));
+            } catch (Exception ignored) {
+            }
+            if (json != null) {
+                try {
+                    rules = new JSONObject(json);
+                    buildCache();
+                    return;
+                } catch (Exception e) {
+                    loadError = "自定义规则文件无效（" + e.getMessage() + "），已使用内置规则";
+                }
+            }
+        }
+        // 回退到 assets/rules.json
+        json = null;
         try {
             json = readAll(context.getAssets().open("rules.json"));
         } catch (Exception ignored) {
@@ -64,10 +97,14 @@ public class RulesEngine {
                 buildCache();
                 return;
             } catch (Exception e) {
-                loadError = "规则文件无效（" + e.getMessage() + "），已使用内置简版规则";
+                if (loadError == null) loadError = "";
+                loadError += (loadError.isEmpty() ? "" : "\n")
+                        + "规则文件无效（" + e.getMessage() + "），已使用内置简版规则";
             }
         } else {
-            loadError = "规则文件缺失，已使用内置简版规则";
+            if (loadError == null) loadError = "";
+            loadError += (loadError.isEmpty() ? "" : "\n")
+                    + "规则文件缺失，已使用内置简版规则";
         }
         rules = fallbackRules();
         try {
@@ -76,8 +113,45 @@ public class RulesEngine {
         }
     }
 
-    public String getLoadError() {
-        return loadError;
+    /**
+     * 导入自定义规则。先校验结构，通过后再写入本地文件并生效。
+     * @return 错误信息；成功返回 null
+     */
+    public String setCustomRules(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return "规则内容为空";
+        }
+        try {
+            JSONObject candidate = new JSONObject(json);
+            validateRules(candidate);
+            try (OutputStream out = context.openFileOutput(CUSTOM_RULES_FILE, Context.MODE_PRIVATE)) {
+                out.write(candidate.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            rules = candidate;
+            buildCache();
+            loadError = null;
+            return null;
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+    }
+
+    public void clearCustomRules() {
+        if (customFile.exists()) {
+            customFile.delete();
+        }
+        load();
+    }
+
+    public void exportCustomRules(OutputStream out) throws Exception {
+        if (!customFile.exists()) {
+            throw new Exception("没有自定义规则");
+        }
+        try (InputStream in = context.openFileInput(CUSTOM_RULES_FILE)) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        }
     }
 
     // ---------- 解读（本地规则） ----------
@@ -249,11 +323,30 @@ public class RulesEngine {
     // ---------- 缓存与校验 ----------
 
     private void buildCache() throws Exception {
-        JSONObject planets = rules.optJSONObject("planets");
+        validateRules(rules);
+        dignityMatrix = new HashMap<>();
+        for (String planet : PLANETS) {
+            for (String sign : SIGNS) {
+                dignityMatrix.put(planet + "|" + sign, computeDignity(planet, sign));
+            }
+        }
+        aspectNameMatrix = new String[SIGNS.length][HOUSE_COUNT];
+        aspectDegreeMatrix = new int[SIGNS.length][HOUSE_COUNT];
+        for (int s = 0; s < SIGNS.length; s++) {
+            for (int house = 1; house <= HOUSE_COUNT; house++) {
+                int d = ((house - (s + 1)) % 12 + 12) % 12;
+                aspectNameMatrix[s][house - 1] = ASPECT_NAMES[d];
+                aspectDegreeMatrix[s][house - 1] = Math.min(d, 12 - d) * 30;
+            }
+        }
+    }
+
+    private void validateRules(JSONObject r) throws Exception {
+        JSONObject planets = r.optJSONObject("planets");
         if (planets == null) throw new Exception("rules.json 缺少 planets");
-        JSONObject signs = rules.optJSONObject("signs");
+        JSONObject signs = r.optJSONObject("signs");
         if (signs == null) throw new Exception("rules.json 缺少 signs");
-        JSONObject houses = rules.optJSONObject("houses");
+        JSONObject houses = r.optJSONObject("houses");
         if (houses == null) throw new Exception("rules.json 缺少 houses");
         planetMap = new HashMap<>();
         planetIndex = new HashMap<>();
@@ -278,24 +371,9 @@ public class RulesEngine {
             if (o == null) throw new Exception("rules.json 缺少 houses." + k);
             houseMap.put(k, o);
         }
-        if (rules.optString("template", "").isEmpty()) throw new Exception("rules.json 缺少 template");
+        if (r.optString("template", "").isEmpty()) throw new Exception("rules.json 缺少 template");
         validateDignityRefs();
         validateOverrideKeys();
-        dignityMatrix = new HashMap<>();
-        for (String planet : PLANETS) {
-            for (String sign : SIGNS) {
-                dignityMatrix.put(planet + "|" + sign, computeDignity(planet, sign));
-            }
-        }
-        aspectNameMatrix = new String[SIGNS.length][HOUSE_COUNT];
-        aspectDegreeMatrix = new int[SIGNS.length][HOUSE_COUNT];
-        for (int s = 0; s < SIGNS.length; s++) {
-            for (int house = 1; house <= HOUSE_COUNT; house++) {
-                int d = ((house - (s + 1)) % 12 + 12) % 12;
-                aspectNameMatrix[s][house - 1] = ASPECT_NAMES[d];
-                aspectDegreeMatrix[s][house - 1] = Math.min(d, 12 - d) * 30;
-            }
-        }
     }
 
     private void validateDignityRefs() throws Exception {
@@ -401,12 +479,10 @@ public class RulesEngine {
 
     private static String readAll(InputStream in) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
+        try (InputStream is = in) {
             byte[] buf = new byte[4096];
             int n;
             while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        } finally {
-            in.close();
         }
         return out.toString("UTF-8");
     }
