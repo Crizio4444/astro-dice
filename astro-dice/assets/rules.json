@@ -847,7 +847,7 @@
     "双鱼座|11宫": "海浪之福德",
     "双鱼座|12宫": "海浪之玄秘"
   },
-  "template": "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n{planet}是{planet_kw}之水，流入{sign}的{sign_kw}之境，最终归于第{house}宫的{house_kw}之域。宫主星{house_ruler}守其归处。\n行星落座：{planet_sign_kw}\n行星落宫：{planet_house_kw}\n星座宫位：{sign_house_kw}\n\n【综合】{combo}",
+  "template": "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n{planet}是{planet_kw}之水，流入{sign}的{sign_kw}之境，最终归于第{house}宫的{house_kw}之域。宫主星{house_ruler}守其归处。\n\n【综合】{combo}",
   "overrides": {
     "太阳|狮子座|5宫": "众水汇聚、波光最盛之处：全然展现自我的组合，创作与恋爱运俱佳，放心大胆地发光。",
     "月亮|巨蟹座|4宫": "水回到源头的深井：情绪与安全感是此事的核心，回归家庭、照顾内心，顺着直觉走即可。",

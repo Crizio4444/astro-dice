@@ -185,9 +185,6 @@ public class RulesEngine {
                 .append("，落于第").append(houseNum).append("宫——")
                 .append(pKw).append("之流遇").append(sKw).append("之境，归于")
                 .append(hKw).append("之域。");
-        if (!ps.isEmpty()) combo.append("行星落座：").append(ps).append("。");
-        if (!ph.isEmpty()) combo.append("行星落宫：").append(ph).append("。");
-        if (!sh.isEmpty()) combo.append("星座宫位：").append(sh).append("。");
         return paragraphSentences(combo.toString());
     }
 
@@ -486,10 +483,7 @@ public class RulesEngine {
                     .put("template",
                             "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
                                     + "{planet}是{planet_kw}之水，流入{sign}的{sign_kw}之境，最终归于第{house}宫的{house_kw}之域。"
-                                    + "宫主星{house_ruler}守其归处。\n"
-                                    + "行星落座：{planet_sign_kw}\n"
-                                    + "行星落宫：{planet_house_kw}\n"
-                                    + "星座宫位：{sign_house_kw}\n\n"
+                                    + "宫主星{house_ruler}守其归处。\n\n"
                                     + "【综合】{combo}");
         } catch (Exception ignored) {
         }
