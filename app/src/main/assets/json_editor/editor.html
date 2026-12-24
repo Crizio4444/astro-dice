@@ -146,7 +146,10 @@
         if (typeOf(rootData.signHouseKeywords) !== 'object') rootData.signHouseKeywords = {};
         SIGNS.forEach(sign => {
             if (typeOf(rootData.signs[sign]) !== 'object') {
-                rootData.signs[sign] = { style: "", phase: "", kw: "" };
+                rootData.signs[sign] = { style: "", phase: "", kw: "", keywords: [] };
+            }
+            if (typeOf(rootData.signs[sign].keywords) !== 'array') {
+                rootData.signs[sign].keywords = [];
             }
         });
         for (let i = 1; i <= 12; i++) {
@@ -191,9 +194,9 @@
         const { section, body } = createSection('星座属性');
         const signObj = rootData.signs[currentSign];
         const fields = [
-            { key: 'style', label: '风格' },
+            { key: 'style', label: '风格描述' },
             { key: 'phase', label: '流水境' },
-            { key: 'kw', label: '关键词' }
+            { key: 'kw', label: '核心关键词' }
         ];
         fields.forEach(({ key, label }) => {
             const row = document.createElement('div');
@@ -214,6 +217,40 @@
             row.appendChild(field);
             body.appendChild(row);
         });
+        const kwLabel = document.createElement('div');
+        kwLabel.className = 'label';
+        kwLabel.textContent = '其他关键词';
+        kwLabel.style.marginTop = '8px';
+        body.appendChild(kwLabel);
+        signObj.keywords.forEach((val, idx) => {
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            row.style.padding = '4px 0';
+            const input = document.createElement('input');
+            input.value = val;
+            input.oninput = () => {
+                signObj.keywords[idx] = input.value;
+                notifyChanged();
+            };
+            const del = document.createElement('span');
+            del.className = 'btn btn-del';
+            del.textContent = '×';
+            del.onclick = () => {
+                signObj.keywords.splice(idx, 1);
+                render();
+            };
+            row.appendChild(input);
+            row.appendChild(del);
+            body.appendChild(row);
+        });
+        const addBtn = document.createElement('span');
+        addBtn.className = 'btn btn-add';
+        addBtn.textContent = '+ 添加关键词';
+        addBtn.onclick = () => {
+            signObj.keywords.push('');
+            render();
+        };
+        body.appendChild(addBtn);
         parent.appendChild(section);
     }
 
@@ -341,6 +378,52 @@
         }
     }
 
+    function renderSignPlanetSignKeywords(parent) {
+        const { section, body } = createSection('行星落座关键词（' + currentSign + '）');
+        const collection = rootData.planetSignKeywords || {};
+        PLANETS.forEach(p => {
+            const key = p + '|' + currentSign;
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = p;
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        });
+        parent.appendChild(section);
+    }
+
+    function renderSignSignHouseKeywords(parent) {
+        const { section, body } = createSection('星座宫位关键词（' + currentSign + '）');
+        const collection = rootData.signHouseKeywords || {};
+        for (let h = 1; h <= 12; h++) {
+            const key = currentSign + '|' + h + '宫';
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = '第' + h + '宫';
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        }
+        parent.appendChild(section);
+    }
+
     function renderHouseRulers(parent) {
         const { section, body } = createSection('宫位主星');
         for (let i = 1; i <= 12; i++) {
@@ -416,32 +499,6 @@
         parent.appendChild(section);
     }
 
-    function renderPlanetSignKeywords(parent) {
-        renderKeywordSection(parent, '行星落座关键词', rootData.planetSignKeywords, (body, collection) => {
-            const addRow = document.createElement('div');
-            addRow.className = 'combo-row';
-            addRow.style.marginTop = '6px';
-            const planetSel = document.createElement('select');
-            PLANETS.forEach(p => { const opt = document.createElement('option'); opt.value = p; opt.textContent = p; planetSel.appendChild(opt); });
-            const signSel = document.createElement('select');
-            SIGNS.forEach(s => { const opt = document.createElement('option'); opt.value = s; opt.textContent = s; signSel.appendChild(opt); });
-            const valInput = document.createElement('input');
-            valInput.placeholder = '关键词';
-            const addBtn = document.createElement('span');
-            addBtn.className = 'btn btn-add';
-            addBtn.textContent = '+ 添加';
-            addBtn.onclick = () => {
-                collection[planetSel.value + '|' + signSel.value] = valInput.value || '';
-                render();
-            };
-            addRow.appendChild(planetSel);
-            addRow.appendChild(signSel);
-            addRow.appendChild(valInput);
-            addRow.appendChild(addBtn);
-            body.appendChild(addRow);
-        });
-    }
-
     function renderPlanetHouseKeywords(parent) {
         renderKeywordSection(parent, '行星落宫关键词', rootData.planetHouseKeywords, (body, collection) => {
             const addRow = document.createElement('div');
@@ -468,32 +525,6 @@
         });
     }
 
-    function renderSignHouseKeywords(parent) {
-        renderKeywordSection(parent, '星座宫位关键词', rootData.signHouseKeywords, (body, collection) => {
-            const addRow = document.createElement('div');
-            addRow.className = 'combo-row';
-            addRow.style.marginTop = '6px';
-            const signSel = document.createElement('select');
-            SIGNS.forEach(s => { const opt = document.createElement('option'); opt.value = s; opt.textContent = s; signSel.appendChild(opt); });
-            const houseSel = document.createElement('select');
-            for (let h = 1; h <= 12; h++) { const opt = document.createElement('option'); opt.value = h + '宫'; opt.textContent = '第' + h + '宫'; houseSel.appendChild(opt); }
-            const valInput = document.createElement('input');
-            valInput.placeholder = '关键词';
-            const addBtn = document.createElement('span');
-            addBtn.className = 'btn btn-add';
-            addBtn.textContent = '+ 添加';
-            addBtn.onclick = () => {
-                collection[signSel.value + '|' + houseSel.value] = valInput.value || '';
-                render();
-            };
-            addRow.appendChild(signSel);
-            addRow.appendChild(houseSel);
-            addRow.appendChild(valInput);
-            addRow.appendChild(addBtn);
-            body.appendChild(addRow);
-        });
-    }
-
     function render() {
         ensureStructure();
         const root = document.getElementById('root');
@@ -501,10 +532,10 @@
         root.appendChild(renderTabs());
         renderSignAttributes(root);
         renderOverrides(root);
+        renderSignPlanetSignKeywords(root);
+        renderSignSignHouseKeywords(root);
         renderHouseRulers(root);
-        renderPlanetSignKeywords(root);
         renderPlanetHouseKeywords(root);
-        renderSignHouseKeywords(root);
     }
 
     function notifyChanged() {

@@ -213,6 +213,7 @@ public class RulesEngine {
         sb.append("【骰面】").append(planet).append(" · ").append(sign).append(" · 第").append(houseNum).append("宫\n");
         sb.append("【关键词】").append(p.optString("kw", "")).append(" · ")
                 .append(s.optString("kw", "")).append(" · ").append(h.optString("kw", "")).append('\n');
+        sb.append("【星座其他关键词】").append(joinKeywords(s.optJSONArray("keywords"))).append('\n');
         sb.append("【水性】").append(planet).append("——");
         String water = p.optString("water", "");
         sb.append(water.isEmpty() ? p.optString("core", "") : water).append('\n');
@@ -264,6 +265,7 @@ public class RulesEngine {
                 .replace("{sign_style}", s.optString("style", ""))
                 .replace("{sign_phase}", s.optString("phase", ""))
                 .replace("{sign_kw}", s.optString("kw", ""))
+                .replace("{sign_keywords}", joinKeywords(s.optJSONArray("keywords")))
                 .replace("{house}", houseNum)
                 .replace("{house_name}", h.optString("name", ""))
                 .replace("{house_domain}", h.optString("domain", ""))
@@ -465,12 +467,18 @@ public class RulesEngine {
                     .put("海王星", entry("幻想与灵性", "漫融")).put("冥王星", entry("转化与权力", "潜压"))
                     .put("莉莉丝", entry("本能与禁忌", "暗涌")).put("普里阿普斯", entry("繁衍与丰饶", "明流"));
             JSONObject s = new JSONObject()
-                    .put("白羊座", sign("火象", "基本宫", "冲动之水涌出泉眼", "涌出")).put("金牛座", sign("土象", "固定宫", "稳水聚成深潭", "聚潭"))
-                    .put("双子座", sign("风象", "变动宫", "内流水分岔通达", "分流")).put("巨蟹座", sign("水象", "基本宫", "静水回流归根", "归根"))
-                    .put("狮子座", sign("火象", "固定宫", "众水汇聚成阔面", "汇聚")).put("处女座", sign("土象", "变动宫", "细水内流滋养", "内流"))
-                    .put("天秤座", sign("风象", "基本宫", "水面平流如镜", "平流")).put("天蝎座", sign("水象", "固定宫", "深水潜渊暗涌", "潜渊"))
-                    .put("射手座", sign("火象", "变动宫", "惯性之水跌落成瀑", "瀑布")).put("摩羯座", sign("土象", "基本宫", "静水凝止成潭", "水潭"))
-                    .put("水瓶座", sign("风象", "固定宫", "冲击之水汇入大海", "入海")).put("双鱼座", sign("水象", "变动宫", "漫延之水化作海浪", "海浪"));
+                    .put("白羊座", sign("火象", "基本宫", "冲动之水涌出泉眼", "涌出", new JSONArray().put("冲动").put("开创").put("直率")))
+                    .put("金牛座", sign("土象", "固定宫", "稳水聚成深潭", "聚潭", new JSONArray().put("稳定").put("蓄积").put("务实")))
+                    .put("双子座", sign("风象", "变动宫", "内流水分岔通达", "分流", new JSONArray().put("灵活").put("沟通").put("多变")))
+                    .put("巨蟹座", sign("水象", "基本宫", "静水回流归根", "归根", new JSONArray().put("滋养").put("守护").put("情感")))
+                    .put("狮子座", sign("火象", "固定宫", "众水汇聚成阔面", "汇聚", new JSONArray().put("光芒").put("自信").put("展现")))
+                    .put("处女座", sign("土象", "变动宫", "细水内流滋养", "内流", new JSONArray().put("细致").put("服务").put("修整")))
+                    .put("天秤座", sign("风象", "基本宫", "水面平流如镜", "平流", new JSONArray().put("平衡").put("关系").put("协调")))
+                    .put("天蝎座", sign("水象", "固定宫", "深水潜渊暗涌", "潜渊", new JSONArray().put("深刻").put("转化").put("隐秘")))
+                    .put("射手座", sign("火象", "变动宫", "惯性之水跌落成瀑", "瀑布", new JSONArray().put("自由").put("探索").put("信念")))
+                    .put("摩羯座", sign("土象", "基本宫", "静水凝止成潭", "水潭", new JSONArray().put("坚韧").put("结构").put("责任")))
+                    .put("水瓶座", sign("风象", "固定宫", "冲击之水汇入大海", "入海", new JSONArray().put("革新").put("独立").put("未来")))
+                    .put("双鱼座", sign("水象", "变动宫", "漫延之水化作海浪", "海浪", new JSONArray().put("融合").put("灵性").put("慈悲")));
             JSONObject hd = new JSONObject()
                     .put("1", house("第1宫·命宫", "自我形象", "泉源", "火星")).put("2", house("第2宫·财帛宫", "金钱与价值", "聚潭", "金星"))
                     .put("3", house("第3宫·兄弟宫", "沟通与学习", "分流", "水星")).put("4", house("第4宫·田宅宫", "家庭与归属", "归根", "月亮"))
@@ -500,9 +508,10 @@ public class RulesEngine {
         return new JSONObject().put("core", core).put("kw", kw).put("keywords", new JSONArray());
     }
 
-    private static JSONObject sign(String element, String mode, String style, String kw) throws Exception {
+    private static JSONObject sign(String element, String mode, String style, String kw, JSONArray keywords) throws Exception {
         return new JSONObject()
-                .put("element", element).put("mode", mode).put("style", style).put("kw", kw);
+                .put("element", element).put("mode", mode).put("style", style).put("kw", kw)
+                .put("keywords", keywords);
     }
 
     private static JSONObject house(String name, String domain, String kw, String ruler) throws Exception {
