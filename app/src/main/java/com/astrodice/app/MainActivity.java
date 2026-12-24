@@ -688,7 +688,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setWebViewHeight(final int heightPx) {
             handler.post(() -> {
-                int targetPx = Math.max(heightPx, dp(500));
+                int targetPx = Math.max(heightPx, dp(1200));
                 ViewGroup.LayoutParams lp = webCustomRules.getLayoutParams();
                 if (lp == null) {
                     lp = new ViewGroup.LayoutParams(
