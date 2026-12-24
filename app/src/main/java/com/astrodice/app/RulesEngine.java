@@ -177,10 +177,18 @@ public class RulesEngine {
         String pKw = p.optString("kw", joinKeywords(p.optJSONArray("keywords")));
         String sKw = s.optString("kw", "");
         String hKw = h.optString("kw", "");
-        String noteD = dignityNote(dignityStatus(planet, sign));
-        String noteA = aspectNote(aspectName(sign, Integer.parseInt(houseNum)));
-        return "「" + planet + "」在" + sign + "，落于第" + houseNum + "宫——"
-                + pKw + "之流，" + sKw + "而往，归于" + hKw + "。" + noteD + noteA;
+        String ps = planetSignKeyword(planet, sign);
+        String ph = planetHouseKeyword(planet, houseNum);
+        String sh = signHouseKeyword(sign, houseNum);
+        StringBuilder combo = new StringBuilder();
+        combo.append("「").append(planet).append("」在").append(sign)
+                .append("，落于第").append(houseNum).append("宫——")
+                .append(pKw).append("之流遇").append(sKw).append("之境，归于")
+                .append(hKw).append("之域。");
+        if (!ps.isEmpty()) combo.append("行星落座：").append(ps).append("。");
+        if (!ph.isEmpty()) combo.append("行星落宫：").append(ph).append("。");
+        if (!sh.isEmpty()) combo.append("星座宫位：").append(sh).append("。");
+        return combo.toString();
     }
 
     public String dignityLine(String planet, String sign) {
@@ -213,8 +221,10 @@ public class RulesEngine {
                 .append(s.optString("phase", "")).append("：").append(s.optString("style", "")).append('\n');
         sb.append("【归处】").append(h.optString("name", "")).append("，流水")
                 .append(h.optString("phase", "")).append("：").append(h.optString("domain", "")).append('\n');
-        sb.append("【庙旺】").append(dignityLine(planet, sign)).append('\n');
-        sb.append("【相位】").append(aspectLine(sign, Integer.parseInt(houseNum))).append('\n');
+        sb.append("【宫主星】").append(h.optString("ruler", "")).append('\n');
+        sb.append("【行星落座关键词】").append(planetSignKeyword(planet, sign)).append('\n');
+        sb.append("【行星落宫关键词】").append(planetHouseKeyword(planet, houseNum)).append('\n');
+        sb.append("【星座宫位关键词】").append(signHouseKeyword(sign, houseNum)).append('\n');
         sb.append("【参考断语】").append(reference);
         return sb.toString();
     }
@@ -475,11 +485,11 @@ public class RulesEngine {
                     .put("signHouseKeywords", new JSONObject())
                     .put("template",
                             "{question}【骰面】{planet} · {sign} · 第{house}宫\n\n"
-                                    + "【关键词】{planet_kw} · {sign_kw} · {house_kw}\n"
-                                    + "【宫主星】{house_ruler}\n"
-                                    + "【行星落座】{planet_sign_kw}\n"
-                                    + "【行星落宫】{planet_house_kw}\n"
-                                    + "【星座宫位】{sign_house_kw}\n\n"
+                                    + "{planet}是{planet_kw}之水，流入{sign}的{sign_kw}之境，最终归于第{house}宫的{house_kw}之域。"
+                                    + "宫主星{house_ruler}守其归处。\n"
+                                    + "行星落座：{planet_sign_kw}\n"
+                                    + "行星落宫：{planet_house_kw}\n"
+                                    + "星座宫位：{sign_house_kw}\n\n"
                                     + "【综合】{combo}");
         } catch (Exception ignored) {
         }
