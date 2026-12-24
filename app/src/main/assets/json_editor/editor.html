@@ -99,14 +99,13 @@
         "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
     ];
     const TYPES = [
-        { key: 'planetSign', label: '行星落座' },
-        { key: 'planetHouse', label: '行星落宫' },
-        { key: 'signHouse', label: '星座宫位' }
+        { key: 'planetSign', label: '行星落座', subject: 'planet', object: 'sign' },
+        { key: 'planetHouse', label: '行星落宫', subject: 'planet', object: 'house' },
+        { key: 'signHouse', label: '星座宫位', subject: 'sign', object: 'house' }
     ];
     let rootData = {};
-    let currentSign = SIGNS[0];
     let currentType = TYPES[0].key;
-    let currentPlanet = PLANETS[0];
+    let currentSubject = PLANETS[0];
 
     function typeOf(v) {
         if (v === null) return 'null';
@@ -135,6 +134,20 @@
         }
     }
 
+    function getCurrentType() {
+        return TYPES.find(t => t.key === currentType) || TYPES[0];
+    }
+
+    function getSubjectList() {
+        const t = getCurrentType();
+        return t.subject === 'planet' ? PLANETS : SIGNS;
+    }
+
+    function ensureSubjectValid() {
+        const list = getSubjectList();
+        if (!list.includes(currentSubject)) currentSubject = list[0];
+    }
+
     function createChipGroup(items, currentValue, onSelect) {
         const group = document.createElement('div');
         group.className = 'selector';
@@ -153,18 +166,21 @@
         return group;
     }
 
-    function renderSignFilter() {
-        const items = SIGNS.map(sign => ({ value: sign, label: sign }));
-        return createChipGroup(items, currentSign, value => {
-            currentSign = value || SIGNS[0];
-            render();
-        });
-    }
-
     function renderTypeFilter() {
         const items = TYPES.map(t => ({ value: t.key, label: t.label }));
         return createChipGroup(items, currentType, value => {
             currentType = value || TYPES[0].key;
+            ensureSubjectValid();
+            render();
+        });
+    }
+
+    function renderSubjectFilter() {
+        const t = getCurrentType();
+        const label = t.subject === 'planet' ? '行星' : '星座';
+        const items = getSubjectList().map(s => ({ value: s, label: s }));
+        return createChipGroup(items, currentSubject, value => {
+            currentSubject = value || getSubjectList()[0];
             render();
         });
     }
@@ -183,10 +199,11 @@
     }
 
     function renderResultSection(parent) {
-        if (!currentSign || !currentType) {
+        const t = getCurrentType();
+        if (!currentSubject) {
             const tip = document.createElement('div');
             tip.className = 'empty-tip';
-            tip.textContent = '请在上方选择星座和关键词类型';
+            tip.textContent = '请在上方选择分类和' + (t.subject === 'planet' ? '行星' : '星座');
             parent.appendChild(tip);
             return;
         }
@@ -200,15 +217,15 @@
     }
 
     function renderPlanetSignList(parent) {
-        const { section, body } = createSection('行星落座关键词：' + currentSign);
+        const { section, body } = createSection(currentSubject + ' 落入十二星座关键词');
         const collection = rootData.planetSignKeywords || {};
-        PLANETS.forEach(p => {
-            const key = p + '|' + currentSign;
+        SIGNS.forEach(sign => {
+            const key = currentSubject + '|' + sign;
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = p + ' · ' + currentSign;
+            lbl.textContent = currentSubject + ' · ' + sign;
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -223,28 +240,15 @@
     }
 
     function renderPlanetHouseList(parent) {
+        const { section, body } = createSection(currentSubject + ' 落入十二宫关键词');
         const collection = rootData.planetHouseKeywords || {};
-        if (!currentPlanet) currentPlanet = PLANETS[0];
-
-        const filter = createChipGroup(
-            PLANETS.map(p => ({ value: p, label: p })),
-            currentPlanet,
-            value => {
-                currentPlanet = value || PLANETS[0];
-                render();
-            }
-        );
-        filter.style.marginBottom = '8px';
-        parent.appendChild(filter);
-
-        const { section, body } = createSection('行星落宫关键词：' + currentPlanet);
         for (let h = 1; h <= 12; h++) {
-            const key = currentPlanet + '|' + h + '宫';
+            const key = currentSubject + '|' + h + '宫';
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = currentPlanet + ' · 第' + h + '宫';
+            lbl.textContent = currentSubject + ' · 第' + h + '宫';
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -259,15 +263,15 @@
     }
 
     function renderSignHouseList(parent) {
-        const { section, body } = createSection('星座宫位关键词：' + currentSign);
+        const { section, body } = createSection(currentSubject + ' 守护十二宫关键词');
         const collection = rootData.signHouseKeywords || {};
         for (let h = 1; h <= 12; h++) {
-            const key = currentSign + '|' + h + '宫';
+            const key = currentSubject + '|' + h + '宫';
             const row = document.createElement('div');
             row.className = 'combo-row';
             const lbl = document.createElement('div');
             lbl.className = 'label';
-            lbl.textContent = currentSign + ' · 第' + h + '宫';
+            lbl.textContent = currentSubject + ' · 第' + h + '宫';
             const input = document.createElement('input');
             input.value = collection[key] || '';
             input.oninput = () => {
@@ -283,10 +287,11 @@
 
     function render() {
         ensureStructure();
+        ensureSubjectValid();
         const root = document.getElementById('root');
         root.innerHTML = '';
-        root.appendChild(renderSignFilter());
         root.appendChild(renderTypeFilter());
+        root.appendChild(renderSubjectFilter());
         renderResultSection(root);
         scheduleHeightReports();
     }
