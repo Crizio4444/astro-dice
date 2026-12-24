@@ -688,13 +688,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setWebViewHeight(final int heightPx) {
             handler.post(() -> {
+                int targetPx = Math.max(heightPx, dp(600));
                 ViewGroup.LayoutParams lp = webCustomRules.getLayoutParams();
                 if (lp == null) {
                     lp = new ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
                 }
-                lp.height = heightPx;
+                lp.height = targetPx;
                 webCustomRules.setLayoutParams(lp);
                 webCustomRules.requestLayout();
                 View parent = (View) webCustomRules.getParent();
@@ -711,8 +712,8 @@ public class MainActivity extends Activity {
                 }
                 webCustomRules.postDelayed(() -> {
                     ViewGroup.LayoutParams lp2 = webCustomRules.getLayoutParams();
-                    if (lp2 != null && lp2.height != heightPx) {
-                        lp2.height = heightPx;
+                    if (lp2 != null && lp2.height != targetPx) {
+                        lp2.height = targetPx;
                         webCustomRules.setLayoutParams(lp2);
                     }
                     webCustomRules.requestLayout();
