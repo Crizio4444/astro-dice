@@ -146,9 +146,12 @@
     function createSelector(labelText, items, currentValue, onSelect) {
         const row = document.createElement('div');
         row.className = 'selector';
-        const lbl = document.createElement('div');
-        lbl.className = 'selector-label';
-        lbl.textContent = labelText;
+        if (labelText) {
+            const lbl = document.createElement('div');
+            lbl.className = 'selector-label';
+            lbl.textContent = labelText;
+            row.appendChild(lbl);
+        }
         const scroll = document.createElement('div');
         scroll.className = 'selector-scroll';
         items.forEach(item => {
@@ -162,14 +165,13 @@
             };
             scroll.appendChild(chip);
         });
-        row.appendChild(lbl);
         row.appendChild(scroll);
         return row;
     }
 
     function renderSignFilter() {
         const items = SIGNS.map(sign => ({ value: sign, label: sign }));
-        return createSelector('选中星座', items, currentSign, value => {
+        return createSelector('', items, currentSign, value => {
             currentSign = value;
             render();
         });
@@ -177,7 +179,7 @@
 
     function renderTypeFilter() {
         const items = TYPES.map(t => ({ value: t.key, label: t.label }));
-        return createSelector('选中类型', items, currentType, value => {
+        return createSelector('', items, currentType, value => {
             currentType = value;
             render();
         });
