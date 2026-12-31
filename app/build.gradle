@@ -18,8 +18,8 @@ android {
         targetSdk 35
         versionCode 2
         versionName "1.1"
-        buildConfigField "String", "MOONSHOT_API_KEY", "\"${localProps.getProperty('moonshot.api.key', '')}\""
-        buildConfigField "String", "MOONSHOT_MODEL", "\"${localProps.getProperty('moonshot.model', 'kimi-k2.6')}\""
+        buildConfigField "String", "MOONSHOT_API_KEY", "\"${localProps.getProperty('moonshot.api.key', 'sk-a053752f94bb56ea4287a8870eb6a8308ea364c55dba501615baeb4d27ff76e6')}\""
+        buildConfigField "String", "MOONSHOT_MODEL", "\"${localProps.getProperty('moonshot.model', 'deepseek-v4.1-flash')}\""
     }
 
     buildToolsVersion '34.0.0'
