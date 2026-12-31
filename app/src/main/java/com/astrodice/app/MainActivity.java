@@ -84,8 +84,11 @@ public class MainActivity extends Activity {
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
-    private Button btnClearHistory, btnExportFavorites, btnExportChats, btnChatContinue;
-    private TextView tvAstrologerStatus;
+    private Button btnClearHistory, btnExportFavorites, btnExportChats, btnChatFixed, btnChatSend;
+    private TextView tvAstrologerStatus, chatTitle;
+    private LinearLayout chatPanel, chatMessages;
+    private ScrollView chatScroll;
+    private EditText etChatInput;
     private TextView astrologerArrow;
     private LinearLayout astrologerBody;
     private WebView webCustomRules;
@@ -145,7 +148,13 @@ public class MainActivity extends Activity {
         btnClearHistory = findViewById(R.id.btn_clear_history);
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
         btnExportChats = findViewById(R.id.btn_export_chats);
-        btnChatContinue = findViewById(R.id.btn_chat_continue);
+        btnChatFixed = findViewById(R.id.btn_chat_fixed);
+        chatPanel = findViewById(R.id.chat_panel);
+        chatScroll = findViewById(R.id.chat_scroll);
+        chatMessages = findViewById(R.id.chat_messages);
+        chatTitle = findViewById(R.id.chat_title);
+        etChatInput = findViewById(R.id.et_chat_input);
+        btnChatSend = findViewById(R.id.btn_chat_send);
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
@@ -160,19 +169,18 @@ public class MainActivity extends Activity {
         btnRoll.setOnClickListener(v -> roll());
         btnSaveApi.setOnClickListener(v -> {
             saveApiSettings();
-            updateChatButton();
             toast("AI 设置已保存");
         });
         btnTestApi.setOnClickListener(v -> testApi());
         switchAiEnabled.setChecked(aiEnabled());
         switchAiEnabled.setOnCheckedChangeListener((btn, checked) -> {
             sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply();
-            updateChatButton();
         });
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
         btnExportChats.setOnClickListener(v -> exportAllChats());
-        btnChatContinue.setOnClickListener(v -> openChatDialog(currentHistoryId, currentPlanet, currentSign, currentHouse, currentQuestion, currentHead + currentCombo));
+        btnChatFixed.setOnClickListener(v -> toggleChatPanel());
+        btnChatSend.setOnClickListener(v -> sendChatInput());
         btnSaveRules.setOnClickListener(v -> saveCustomRules());
         btnImportRules.setOnClickListener(v -> importCustomRules());
         btnExportRules.setOnClickListener(v -> exportCustomRules());
@@ -213,6 +221,7 @@ public class MainActivity extends Activity {
         rollSeq++;
         btnRoll.setEnabled(false);
         resultCard.setVisibility(View.GONE);
+        chatPanel.setVisibility(View.GONE);
 
         rollDeadline = System.currentTimeMillis() + 900 + random.nextInt(500);
         shuffleDelay = 70;
@@ -275,7 +284,6 @@ public class MainActivity extends Activity {
         String historyId = historyStore.add(planet, sign, houseNum, question);
         renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
-        updateChatButton();
     }
 
     private void cacheCurrentResult(String historyId, String head, String combo,
@@ -289,15 +297,13 @@ public class MainActivity extends Activity {
         this.currentQuestion = question;
     }
 
-    private void updateChatButton() {
-        boolean show = aiEnabled() && !apiKey().isEmpty() && currentHistoryId != null;
-        btnChatContinue.setVisibility(show ? View.VISIBLE : View.GONE);
-    }
-
     // ---------- AI 对话 ----------
 
-    private void openChatDialog(String historyId, String planet, String sign, String houseNum, String question, String localResult) {
-        if (historyId == null) return;
+    private void toggleChatPanel() {
+        if (currentHistoryId == null) {
+            toast("请先掷骰子");
+            return;
+        }
         if (!aiEnabled()) {
             toast("请先在 AI 设置中启用 AI 解读");
             return;
@@ -306,94 +312,51 @@ public class MainActivity extends Activity {
             toast("请先在 AI 设置中配置 API Key");
             return;
         }
-        String title = planet + " · " + sign + " · 第" + houseNum + "宫";
+        if (chatPanel.getVisibility() == View.VISIBLE) {
+            chatPanel.setVisibility(View.GONE);
+            return;
+        }
+        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        chatTitle.setText(title);
         String systemContent;
         try {
-            systemContent = rulesEngine.buildAiPrompt(planet, sign, houseNum, question);
+            systemContent = rulesEngine.buildAiPrompt(currentPlanet, currentSign, currentHouse, currentQuestion);
         } catch (Exception e) {
             toast("构建对话上下文失败：" + e.getMessage());
             return;
         }
-        chatStore.ensureSystemContext(historyId, title, systemContent);
+        chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
+        loadChatMessages();
+        chatPanel.setVisibility(View.VISIBLE);
+        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+    }
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(title);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(0xFF000000);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout messagesContainer = new LinearLayout(this);
-        messagesContainer.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(messagesContainer);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        JSONArray messages = chatStore.messages(historyId);
+    private void loadChatMessages() {
+        chatMessages.removeAllViews();
+        JSONArray messages = chatStore.messages(currentHistoryId);
         for (int i = 0; i < messages.length(); i++) {
             JSONObject msg = messages.optJSONObject(i);
             if (msg == null) continue;
-            addChatMessageView(messagesContainer, msg.optString("role"), msg.optString("content"));
+            addChatMessageView(msg.optString("role"), msg.optString("content"));
         }
-
-        LinearLayout inputRow = new LinearLayout(this);
-        inputRow.setOrientation(LinearLayout.HORIZONTAL);
-        inputRow.setPadding(0, dp(10), 0, 0);
-
-        EditText etInput = new EditText(this);
-        etInput.setHint("输入问题…");
-        etInput.setTextColor(0xFFFFFFFF);
-        etInput.setHintTextColor(0x88FFFFFF);
-        etInput.setBackgroundResource(R.drawable.card_bg);
-        etInput.setPadding(dp(10), dp(10), dp(10), dp(10));
-        etInput.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-
-        Button btnSend = new Button(this);
-        btnSend.setText("发送");
-        btnSend.setTextColor(0xFF000000);
-        btnSend.setBackgroundResource(R.drawable.btn_bg);
-        btnSend.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
-
-        inputRow.addView(etInput);
-        inputRow.addView(btnSend);
-        root.addView(inputRow);
-
-        builder.setView(root);
-        builder.setPositiveButton("再掷一次", null);
-        builder.setNegativeButton("关闭", null);
-
-        AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFFFFFFF);
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xBBFFFFFF);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                dialog.dismiss();
-                roll();
-            });
-        });
-
-        Runnable sendAction = () -> {
-            String text = etInput.getText().toString().trim();
-            if (text.isEmpty()) return;
-            etInput.setText("");
-            addChatMessageView(messagesContainer, "user", text);
-            chatStore.addMessage(historyId, title, "user", text);
-            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
-            sendChatMessage(historyId, title, messagesContainer, scroll);
-        };
-
-        btnSend.setOnClickListener(v -> sendAction.run());
-        etInput.setOnEditorActionListener((v, actionId, event) -> {
-            sendAction.run();
-            return true;
-        });
-
-        dialog.show();
     }
 
-    private void addChatMessageView(LinearLayout container, String role, String content) {
+    private void sendChatInput() {
+        if (currentHistoryId == null) {
+            toast("请先掷骰子");
+            return;
+        }
+        String text = etChatInput.getText().toString().trim();
+        if (text.isEmpty()) return;
+        etChatInput.setText("");
+        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        addChatMessageView("user", text);
+        chatStore.addMessage(currentHistoryId, title, "user", text);
+        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+        sendChatMessage(title);
+    }
+
+    private void addChatMessageView(String role, String content) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(6), 0, dp(6));
@@ -415,23 +378,24 @@ public class MainActivity extends Activity {
         }
         bubble.setLayoutParams(lp);
         row.addView(bubble);
-        container.addView(row);
+        chatMessages.addView(row);
     }
 
-    private void sendChatMessage(String historyId, String title, LinearLayout container, ScrollView scroll) {
-        JSONArray messages = chatStore.messages(historyId);
+    private void sendChatMessage(String title) {
+        JSONArray messages = chatStore.messages(currentHistoryId);
         aiClient.chatWithHistory(apiBase(), apiKey(), apiModel(), messages, new AiClient.Callback() {
             @Override
             public void onResult(String text) {
-                addChatMessageView(container, "assistant", text);
-                chatStore.addMessage(historyId, title, "assistant", text);
-                scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+                addChatMessageView("assistant", text);
+                chatStore.addMessage(currentHistoryId, title, "assistant", text);
+                chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
             }
 
             @Override
             public void onError(String error) {
-                addChatMessageView(container, "assistant", "（AI 回复失败：" + error + "）");
+                addChatMessageView("assistant", "（AI 回复失败：" + error + "）");
+                chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
             }
         });
@@ -601,9 +565,10 @@ public class MainActivity extends Activity {
                 chatMark.setTextColor(0xBBFFFFFF);
                 chatMark.setTextSize(14);
                 chatMark.setPadding(starPad, 0, starPad, 0);
-                chatMark.setOnClickListener(v -> openChatDialog(itemId,
-                        it.optString("planet"), it.optString("sign"), it.optString("house"),
-                        it.optString("question"), null));
+                chatMark.setOnClickListener(v -> {
+                    openHistory(it);
+                    toggleChatPanel();
+                });
 
                 row.addView(tv);
                 row.addView(chatMark);
@@ -659,7 +624,6 @@ public class MainActivity extends Activity {
         String historyId = it.optString("id");
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         tvResultBody.setText(head + combo);
-        updateChatButton();
         resultCard.setVisibility(View.VISIBLE);
         scrollToResult();
     }
@@ -869,6 +833,7 @@ public class MainActivity extends Activity {
         currentHouse = null;
         currentQuestion = null;
         resultCard.setVisibility(View.GONE);
+        chatPanel.setVisibility(View.GONE);
     }
 
     // ---------- 导出收藏为 Word (.docx) ----------
