@@ -351,8 +351,38 @@ public class MainActivity extends Activity {
         }
         chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
         chatMessages.removeAllViews();
+
+        String oldAi = findHistoryAi(currentHistoryId);
+        if (!oldAi.isEmpty()) {
+            JSONArray messages = chatStore.messages(currentHistoryId);
+            boolean hasAi = false;
+            for (int i = 0; i < messages.length(); i++) {
+                JSONObject msg = messages.optJSONObject(i);
+                if (msg != null && "assistant".equals(msg.optString("role")) && oldAi.equals(msg.optString("content"))) {
+                    hasAi = true;
+                    break;
+                }
+            }
+            if (!hasAi) chatStore.addMessage(currentHistoryId, title, "assistant", oldAi);
+            addChatMessageView("assistant", oldAi);
+        }
+
         etChatInput.setEnabled(true);
         btnChatSend.setEnabled(true);
+    }
+
+    private String findHistoryAi(String historyId) {
+        try {
+            JSONArray arr = historyStore.all();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && historyId.equals(it.optString("id"))) {
+                    return it.optString("ai", "");
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
     }
 
     private void sendChatInput() {
