@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 
 public class AiClient {
 
-    public static final String DEFAULT_API_BASE = "https://api.moonshot.cn/v1";
+    public static final String DEFAULT_API_BASE = "https://xing.cat/v1";
 
     private static final String AI_SYSTEM =
             "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
