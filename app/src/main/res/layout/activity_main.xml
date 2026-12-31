@@ -217,16 +217,6 @@
 
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btn_chat_fixed"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/btn_bg_outline"
-            android:text="✦ AI 对话"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp" />
-
         <LinearLayout
             android:id="@+id/chat_panel"
             android:layout_width="match_parent"
@@ -234,8 +224,7 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="12dp"
-            android:visibility="gone">
+            android:padding="12dp">
 
             <TextView
                 android:id="@+id/chat_title"
@@ -587,15 +576,6 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:text="收藏"
-                android:textColor="#88FFFFFF"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btn_export_chats"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@android:color/transparent"
-                android:text="导出聊天"
                 android:textColor="#88FFFFFF"
                 android:textSize="13sp" />
 

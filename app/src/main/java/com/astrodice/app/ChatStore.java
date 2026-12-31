@@ -138,14 +138,6 @@ public class ChatStore {
         save(new JSONObject());
     }
 
-    public JSONObject exportAll() {
-        return load();
-    }
-
-    public int sessionCount() {
-        return load().length();
-    }
-
     private JSONObject load() {
         try {
             return new JSONObject(sp.getString(KEY_CHAT, "{}"));

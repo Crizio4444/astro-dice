@@ -58,7 +58,6 @@ public class MainActivity extends Activity {
     private static final int REQUEST_CREATE_DOC = 100;
     private static final int REQUEST_IMPORT_RULES = 101;
     private static final int REQUEST_EXPORT_RULES = 102;
-    private static final int REQUEST_EXPORT_CHATS = 103;
 
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
@@ -84,7 +83,7 @@ public class MainActivity extends Activity {
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
-    private Button btnClearHistory, btnExportFavorites, btnExportChats, btnChatFixed, btnChatSend;
+    private Button btnClearHistory, btnExportFavorites, btnChatSend;
     private TextView tvAstrologerStatus, chatTitle;
     private LinearLayout chatPanel, chatMessages;
     private ScrollView chatScroll;
@@ -147,8 +146,6 @@ public class MainActivity extends Activity {
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
-        btnExportChats = findViewById(R.id.btn_export_chats);
-        btnChatFixed = findViewById(R.id.btn_chat_fixed);
         chatPanel = findViewById(R.id.chat_panel);
         chatScroll = findViewById(R.id.chat_scroll);
         chatMessages = findViewById(R.id.chat_messages);
@@ -178,8 +175,6 @@ public class MainActivity extends Activity {
         });
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
-        btnExportChats.setOnClickListener(v -> exportAllChats());
-        btnChatFixed.setOnClickListener(v -> toggleChatPanel());
         btnChatSend.setOnClickListener(v -> sendChatInput());
         btnSaveRules.setOnClickListener(v -> saveCustomRules());
         btnImportRules.setOnClickListener(v -> importCustomRules());
@@ -209,6 +204,7 @@ public class MainActivity extends Activity {
         applyHistoryFilter();
 
         setupNestedScroll();
+        resetChatPanel();
 
         renderHistory();
         refreshAstrologerStatus();
@@ -223,7 +219,7 @@ public class MainActivity extends Activity {
         rollSeq++;
         btnRoll.setEnabled(false);
         resultCard.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
+        resetChatPanel();
 
         rollDeadline = System.currentTimeMillis() + 900 + random.nextInt(500);
         shuffleDelay = 70;
@@ -286,6 +282,7 @@ public class MainActivity extends Activity {
         String historyId = historyStore.add(planet, sign, houseNum, question);
         renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
+        loadChatPanel();
     }
 
     private void cacheCurrentResult(String historyId, String head, String combo,
@@ -301,25 +298,50 @@ public class MainActivity extends Activity {
 
     // ---------- AI 对话 ----------
 
-    private void toggleChatPanel() {
+    private void resetChatPanel() {
+        chatTitle.setText("AI 对话");
+        chatMessages.removeAllViews();
+        TextView hint = new TextView(this);
+        hint.setText("请先掷骰子");
+        hint.setTextColor(0x88FFFFFF);
+        hint.setTextSize(14);
+        hint.setGravity(Gravity.CENTER);
+        chatMessages.addView(hint);
+        etChatInput.setEnabled(false);
+        btnChatSend.setEnabled(false);
+    }
+
+    private void loadChatPanel() {
         if (currentHistoryId == null) {
-            toast("请先掷骰子");
+            resetChatPanel();
             return;
         }
         if (!aiEnabled()) {
-            toast("请先在 AI 设置中启用 AI 解读");
+            chatMessages.removeAllViews();
+            TextView hint = new TextView(this);
+            hint.setText("请先在 AI 设置中启用 AI 解读");
+            hint.setTextColor(0x88FFFFFF);
+            hint.setTextSize(14);
+            hint.setGravity(Gravity.CENTER);
+            chatMessages.addView(hint);
+            etChatInput.setEnabled(false);
+            btnChatSend.setEnabled(false);
             return;
         }
         if (apiKey().isEmpty()) {
-            toast("请先在 AI 设置中配置 API Key");
+            chatMessages.removeAllViews();
+            TextView hint = new TextView(this);
+            hint.setText("请先在 AI 设置中配置 API Key");
+            hint.setTextColor(0x88FFFFFF);
+            hint.setTextSize(14);
+            hint.setGravity(Gravity.CENTER);
+            chatMessages.addView(hint);
+            etChatInput.setEnabled(false);
+            btnChatSend.setEnabled(false);
             return;
         }
-        if (chatPanel.getVisibility() == View.VISIBLE) {
-            chatPanel.setVisibility(View.GONE);
-            return;
-        }
+        chatTitle.setText("AI 对话");
         String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
-        chatTitle.setText(title);
         String systemContent;
         try {
             systemContent = rulesEngine.buildAiPrompt(currentPlanet, currentSign, currentHouse, currentQuestion);
@@ -328,12 +350,6 @@ public class MainActivity extends Activity {
             return;
         }
         chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
-        loadChatMessages();
-        chatPanel.setVisibility(View.VISIBLE);
-        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
-    }
-
-    private void loadChatMessages() {
         chatMessages.removeAllViews();
         JSONArray messages = chatStore.messages(currentHistoryId);
         for (int i = 0; i < messages.length(); i++) {
@@ -341,6 +357,9 @@ public class MainActivity extends Activity {
             if (msg == null) continue;
             addChatMessageView(msg.optString("role"), msg.optString("content"));
         }
+        etChatInput.setEnabled(true);
+        btnChatSend.setEnabled(true);
+        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
 
     private void sendChatInput() {
@@ -567,10 +586,7 @@ public class MainActivity extends Activity {
                 chatMark.setTextColor(0xBBFFFFFF);
                 chatMark.setTextSize(14);
                 chatMark.setPadding(starPad, 0, starPad, 0);
-                chatMark.setOnClickListener(v -> {
-                    openHistory(it);
-                    toggleChatPanel();
-                });
+                chatMark.setOnClickListener(v -> openHistory(it));
 
                 row.addView(tv);
                 row.addView(chatMark);
@@ -627,6 +643,7 @@ public class MainActivity extends Activity {
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
+        loadChatPanel();
         scrollToResult();
     }
 
@@ -869,7 +886,7 @@ public class MainActivity extends Activity {
         currentHouse = null;
         currentQuestion = null;
         resultCard.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
+        resetChatPanel();
     }
 
     // ---------- 导出收藏为 Word (.docx) ----------
@@ -962,23 +979,6 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    // ---------- 导出聊天记录 ----------
-
-    private void exportAllChats() {
-        if (chatStore.sessionCount() == 0) {
-            toast("没有聊天记录可导出");
-            return;
-        }
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.setType("application/json");
-        intent.putExtra(Intent.EXTRA_TITLE, "astro_dice_chats.json");
-        try {
-            startActivityForResult(intent, REQUEST_EXPORT_CHATS);
-        } catch (Exception e) {
-            toast("无法打开导出界面");
-        }
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -1029,16 +1029,6 @@ public class MainActivity extends Activity {
                     handler.post(() -> toast("自定义规则已导出"));
                 } catch (Exception e) {
                     handler.post(() -> toast("规则导出失败：" + e.getMessage()));
-                }
-            }).start();
-        } else if (requestCode == REQUEST_EXPORT_CHATS) {
-            new Thread(() -> {
-                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    JSONObject all = chatStore.exportAll();
-                    out.write(all.toString(2).getBytes(StandardCharsets.UTF_8));
-                    handler.post(() -> toast("聊天记录已导出"));
-                } catch (Exception e) {
-                    handler.post(() -> toast("聊天记录导出失败：" + e.getMessage()));
                 }
             }).start();
         }
