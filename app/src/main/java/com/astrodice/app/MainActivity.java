@@ -283,6 +283,9 @@ public class MainActivity extends Activity {
         renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         loadChatPanel();
+        if (aiEnabled() && !apiKey().isEmpty()) {
+            requestAi(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
+        }
     }
 
     private void cacheCurrentResult(String historyId, String head, String combo,
@@ -294,6 +297,46 @@ public class MainActivity extends Activity {
         this.currentSign = sign;
         this.currentHouse = houseNum;
         this.currentQuestion = question;
+    }
+
+    // ---------- 自动 AI 解读 ----------
+
+    private void requestAi(final long seq, final String historyId, final String head, final String reference,
+                           final String planet, final String sign, final String houseNum,
+                           final String question) {
+        final String base = apiBase();
+        final String key = apiKey();
+        final String model = apiModel();
+        final String userPrompt;
+        try {
+            userPrompt = rulesEngine.buildAiPrompt(planet, sign, houseNum, question);
+        } catch (Exception e) {
+            return;
+        }
+        historyStore.markAiRequested(historyId);
+        aiClient.chat(base, key, model, userPrompt, new AiClient.Callback() {
+            @Override
+            public void onResult(String text) {
+                handleAiResult(seq, historyId, text);
+            }
+
+            @Override
+            public void onError(String error) {
+                // 自动生成失败时不打扰用户，聊天面板保持空
+            }
+        });
+    }
+
+    private void handleAiResult(long seq, String historyId, String result) {
+        if (seq != rollSeq) return;
+        if (result == null || result.isEmpty()) return;
+        historyStore.updateAi(historyId, result);
+        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        chatStore.addMessage(historyId, title, "assistant", result);
+        if (historyId.equals(currentHistoryId)) {
+            loadChatPanel();
+        }
+        renderHistory();
     }
 
     // ---------- AI 对话 ----------
