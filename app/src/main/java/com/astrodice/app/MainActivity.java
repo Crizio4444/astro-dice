@@ -351,15 +351,8 @@ public class MainActivity extends Activity {
         }
         chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
         chatMessages.removeAllViews();
-        JSONArray messages = chatStore.messages(currentHistoryId);
-        for (int i = 0; i < messages.length(); i++) {
-            JSONObject msg = messages.optJSONObject(i);
-            if (msg == null) continue;
-            addChatMessageView(msg.optString("role"), msg.optString("content"));
-        }
         etChatInput.setEnabled(true);
         btnChatSend.setEnabled(true);
-        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
 
     private void sendChatInput() {
