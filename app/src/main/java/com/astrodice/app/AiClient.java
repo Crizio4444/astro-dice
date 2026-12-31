@@ -94,6 +94,35 @@ public class AiClient {
         }).start();
     }
 
+    public void chatWithHistory(String base, String key, String model, JSONArray messages, Callback callback) {
+        new Thread(() -> {
+            String lastError = null;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    JSONObject payload = new JSONObject()
+                            .put("model", model)
+                            .put("messages", messages)
+                            .put("thinking", new JSONObject().put("type", "disabled"));
+                    JSONObject resp = postJson(normalizeBase(base) + "/chat/completions", key, payload);
+                    String content = resp.getJSONArray("choices").getJSONObject(0)
+                            .getJSONObject("message").getString("content");
+                    handler.post(() -> callback.onResult(content == null ? "" : content.trim()));
+                    return;
+                } catch (Exception e) {
+                    lastError = e.getMessage() == null ? "网络请求失败" : e.getMessage();
+                    if (!isRetryableError(lastError) || attempt == 2) break;
+                    try {
+                        Thread.sleep(800 + attempt * 400L);
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
+                }
+            }
+            final String err = lastError;
+            handler.post(() -> callback.onError(err));
+        }).start();
+    }
+
     private static boolean isRetryableError(String error) {
         if (error == null) return false;
         return error.contains("HTTP 502") || error.contains("HTTP 503") || error.contains("HTTP 504")

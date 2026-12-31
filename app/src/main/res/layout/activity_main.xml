@@ -216,12 +216,12 @@
                 android:textSize="14sp" />
 
             <Button
-                android:id="@+id/btn_interpret"
+                android:id="@+id/btn_chat_continue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/btn_bg_outline"
-                android:text="✦ AI 解读"
+                android:text="✦ AI 对话"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:visibility="gone" />
@@ -522,6 +522,15 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:text="收藏"
+                android:textColor="#88FFFFFF"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btn_export_chats"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@android:color/transparent"
+                android:text="导出聊天"
                 android:textColor="#88FFFFFF"
                 android:textSize="13sp" />
 

@@ -17,9 +17,11 @@ import java.util.zip.ZipOutputStream;
 public class DocxExporter {
 
     private final RulesEngine rulesEngine;
+    private final ChatStore chatStore;
 
-    public DocxExporter(RulesEngine rulesEngine) {
+    public DocxExporter(RulesEngine rulesEngine, ChatStore chatStore) {
         this.rulesEngine = rulesEngine;
+        this.chatStore = chatStore;
     }
 
     public void generate(OutputStream out, Set<String> ids, JSONArray source) throws Exception {
@@ -60,6 +62,35 @@ public class DocxExporter {
                 body.append("<w:p><w:r><w:t>")
                         .append(escapeXml(line))
                         .append("</w:t></w:r></w:p>");
+            }
+            // 追加该收藏的 AI 对话记录
+            try {
+                JSONObject session = chatStore.session(it.optString("id"));
+                if (session != null) {
+                    JSONArray messages = session.optJSONArray("messages");
+                    if (messages != null && messages.length() > 0) {
+                        body.append("<w:p><w:pPr><w:pStyle w:val=\"Heading2\"/></w:pPr><w:r><w:t>")
+                                .append(escapeXml("【AI 对话记录】"))
+                                .append("</w:t></w:r></w:p>");
+                        for (int m = 0; m < messages.length(); m++) {
+                            JSONObject msg = messages.optJSONObject(m);
+                            if (msg == null) continue;
+                            String role = msg.optString("role");
+                            String prefix;
+                            if ("user".equals(role)) prefix = "问：";
+                            else if ("assistant".equals(role)) prefix = "答：";
+                            else continue;
+                            String text = prefix + msg.optString("content", "");
+                            for (String line : text.split("\n")) {
+                                if (line.trim().isEmpty()) continue;
+                                body.append("<w:p><w:r><w:t>")
+                                        .append(escapeXml(line))
+                                        .append("</w:t></w:r></w:p>");
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
             }
         }
 
