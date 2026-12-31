@@ -215,6 +215,17 @@
                 android:textColor="#E8E8E8"
                 android:textSize="14sp" />
 
+            <Button
+                android:id="@+id/btn_ai_retry"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/btn_bg_outline"
+                android:text="✦ AI 解读"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
         </LinearLayout>
 
         <LinearLayout

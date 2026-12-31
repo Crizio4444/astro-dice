@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private TextView dicePlanetGlyph, diceSignGlyph, diceHouseGlyph;
     private TextView tvResultTitle, tvResultBody;
     private LinearLayout resultCard, historyList;
+    private Button btnAiRetry;
     private ScrollView mainScroll;
     private EditText etQuestion;
     private Button btnRoll;
@@ -129,6 +130,7 @@ public class MainActivity extends Activity {
         tvResultTitle = findViewById(R.id.tv_result_title);
         tvResultBody = findViewById(R.id.tv_result_body);
         resultCard = findViewById(R.id.result_card);
+        btnAiRetry = findViewById(R.id.btn_ai_retry);
         historyList = findViewById(R.id.history_list);
         mainScroll = findViewById(R.id.main_scroll);
         etQuestion = findViewById(R.id.et_question);
@@ -164,6 +166,7 @@ public class MainActivity extends Activity {
         setupCustomRulesEditor();
 
         btnRoll.setOnClickListener(v -> roll());
+        btnAiRetry.setOnClickListener(v -> retryAi());
         btnSaveApi.setOnClickListener(v -> {
             saveApiSettings();
             toast("AI 设置已保存");
@@ -219,6 +222,7 @@ public class MainActivity extends Activity {
         rollSeq++;
         btnRoll.setEnabled(false);
         resultCard.setVisibility(View.GONE);
+        btnAiRetry.setVisibility(View.GONE);
         resetChatPanel();
 
         rollDeadline = System.currentTimeMillis() + 900 + random.nextInt(500);
@@ -283,6 +287,7 @@ public class MainActivity extends Activity {
         renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         loadChatPanel();
+        btnAiRetry.setVisibility(View.GONE);
         if (aiEnabled() && !apiKey().isEmpty()) {
             requestAi(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
         }
@@ -322,21 +327,34 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
-                // 自动生成失败时不打扰用户，聊天面板保持空
+                handleAiResult(seq, historyId, null);
             }
         });
     }
 
     private void handleAiResult(long seq, String historyId, String result) {
         if (seq != rollSeq) return;
-        if (result == null || result.isEmpty()) return;
+        if (result == null || result.isEmpty()) {
+            if (historyId.equals(currentHistoryId)) {
+                btnAiRetry.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
         historyStore.updateAi(historyId, result);
         String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
         chatStore.addMessage(historyId, title, "assistant", result);
         if (historyId.equals(currentHistoryId)) {
+            btnAiRetry.setVisibility(View.GONE);
             loadChatPanel();
         }
         renderHistory();
+    }
+
+    private void retryAi() {
+        if (currentHistoryId == null || currentHead == null || currentCombo == null) return;
+        btnAiRetry.setVisibility(View.GONE);
+        requestAi(rollSeq, currentHistoryId, currentHead, currentCombo,
+                currentPlanet, currentSign, currentHouse, currentQuestion);
     }
 
     // ---------- AI 对话 ----------
@@ -709,6 +727,8 @@ public class MainActivity extends Activity {
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
+        boolean aiFailed = it.optBoolean("ai_requested", false) && it.optString("ai").isEmpty();
+        btnAiRetry.setVisibility(aiFailed && aiEnabled() && !apiKey().isEmpty() ? View.VISIBLE : View.GONE);
         loadChatPanel();
         scrollToResult();
     }
@@ -952,6 +972,7 @@ public class MainActivity extends Activity {
         currentHouse = null;
         currentQuestion = null;
         resultCard.setVisibility(View.GONE);
+        btnAiRetry.setVisibility(View.GONE);
         resetChatPanel();
     }
 
