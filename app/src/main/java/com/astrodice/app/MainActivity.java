@@ -154,6 +154,12 @@ public class MainActivity extends Activity {
         chatTitle = findViewById(R.id.chat_title);
         etChatInput = findViewById(R.id.et_chat_input);
         btnChatSend = findViewById(R.id.btn_chat_send);
+        chatPanel.post(() -> {
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            ViewGroup.LayoutParams lp = chatPanel.getLayoutParams();
+            lp.height = Math.max(screenHeight - dp(28), dp(300));
+            chatPanel.setLayoutParams(lp);
+        });
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
