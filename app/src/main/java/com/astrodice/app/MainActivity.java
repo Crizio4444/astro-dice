@@ -208,6 +208,8 @@ public class MainActivity extends Activity {
         tvHistoryFav.setOnClickListener(v -> setHistoryFilter(true));
         applyHistoryFilter();
 
+        setupNestedScroll();
+
         renderHistory();
         refreshAstrologerStatus();
         loadRulesIntoEditor();
@@ -704,6 +706,39 @@ public class MainActivity extends Activity {
             }
         });
         webCustomRules.loadUrl("file:///android_asset/json_editor/editor.html");
+    }
+
+    private void setupNestedScroll() {
+        // 聊天消息区的 ScrollView 嵌套在主 ScrollView 内，需要把垂直滑动留给自己
+        chatScroll.setOnTouchListener(new View.OnTouchListener() {
+            private float lastY;
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        lastY = event.getY();
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dy = event.getY() - lastY;
+                        lastY = event.getY();
+                        // 只有聊天 ScrollView 到达顶部且继续下滑、或到达底部且继续上滑时，才允许外层接管
+                        boolean atTop = !chatScroll.canScrollVertically(-1);
+                        boolean atBottom = !chatScroll.canScrollVertically(1);
+                        boolean allowParent = (atTop && dy > 0) || (atBottom && dy < 0);
+                        v.getParent().requestDisallowInterceptTouchEvent(!allowParent);
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        break;
+                }
+                return false;
+            }
+        });
+
+        // 规则编辑 WebView 的触摸逻辑：水平滑动交给 WebView，垂直滑动默认交给主 ScrollView
+        // 已在 setupCustomRulesEditor() 中设置，这里仅做补充说明。
     }
 
     private void loadRulesIntoEditor() {
