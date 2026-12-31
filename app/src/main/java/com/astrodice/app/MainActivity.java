@@ -672,6 +672,7 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
         webCustomRules.setVerticalScrollBarEnabled(false);
+        webCustomRules.setNestedScrollingEnabled(true);
         webCustomRules.addJavascriptInterface(new RulesJsInterface(), "Android");
         webCustomRules.setWebViewClient(new WebViewClient() {
             @Override
@@ -680,22 +681,21 @@ public class MainActivity extends Activity {
             }
         });
         webCustomRules.setOnTouchListener(new View.OnTouchListener() {
-            private float lastX, lastY;
+            private float lastY;
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        lastX = event.getX();
                         lastY = event.getY();
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        float dx = Math.abs(event.getX() - lastX);
-                        float dy = Math.abs(event.getY() - lastY);
-                        if (dy > dx) {
-                            v.getParent().requestDisallowInterceptTouchEvent(false);
-                        } else if (dx > dy) {
-                            v.getParent().requestDisallowInterceptTouchEvent(true);
-                        }
+                        float dy = event.getY() - lastY;
+                        lastY = event.getY();
+                        boolean atTop = !webCustomRules.canScrollVertically(-1);
+                        boolean atBottom = !webCustomRules.canScrollVertically(1);
+                        boolean allowParent = (atTop && dy > 0) || (atBottom && dy < 0);
+                        v.getParent().requestDisallowInterceptTouchEvent(!allowParent);
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
@@ -784,7 +784,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setWebViewHeight(final int heightPx) {
             handler.post(() -> {
-                int targetPx = Math.max(heightPx, dp(1000));
+                int maxPx = dp(500);
+                int targetPx = Math.min(Math.max(heightPx, dp(120)), maxPx);
                 ViewGroup.LayoutParams lp = webCustomRules.getLayoutParams();
                 if (lp == null) {
                     lp = new ViewGroup.LayoutParams(
