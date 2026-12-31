@@ -631,7 +631,6 @@ public class MainActivity extends Activity {
                 String q = it.optString("question");
                 String line = it.optString("time") + "   " + it.optString("title");
                 if (!it.optString("ai").isEmpty()) line += "   ✦AI";
-                if (chatStore.hasSession(itemId)) line += "   💬";
                 if (!q.isEmpty()) line += "\n问：" + q;
                 tv.setText(line);
                 tv.setTextColor(0xDDFFFFFF);
@@ -727,8 +726,8 @@ public class MainActivity extends Activity {
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
-        boolean aiFailed = it.optBoolean("ai_requested", false) && it.optString("ai").isEmpty();
-        btnAiRetry.setVisibility(aiFailed && aiEnabled() && !apiKey().isEmpty() ? View.VISIBLE : View.GONE);
+        boolean aiMissing = it.optString("ai").isEmpty();
+        btnAiRetry.setVisibility(aiMissing && aiEnabled() && !apiKey().isEmpty() ? View.VISIBLE : View.GONE);
         loadChatPanel();
         scrollToResult();
     }
