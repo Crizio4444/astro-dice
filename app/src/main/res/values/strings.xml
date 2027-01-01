@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">✨✨</string>
+    <string name="enable_ai">启用 AI 解读</string>
+    <string name="text_1">占星骰子 ✦</string>
+    <string name="text_2">默念心中的问题，掷出三颗骰子</string>
+    <string name="text_3">想问的问题（可选）</string>
+    <string name="text_4">行星·水性</string>
+    <string name="text_5">星座·流法</string>
+    <string name="text_6">宫位·归处</string>
+    <string name="text_7">掷 骰 子 ✦</string>
+    <string name="text_8">解读</string>
+    <string name="text_9">对话</string>
+    <string name="text_10">输入问题…</string>
+    <string name="text_11">发送</string>
+    <string name="text_12">设置</string>
+    <string name="text_13">占星师专属功能</string>
+    <string name="text_14">当前使用：内置规则</string>
+    <string name="json_15">编辑下方 JSON 后点击保存即可生成自定义规则</string>
+    <string name="text_16">保存</string>
+    <string name="text_17">导入</string>
+    <string name="text_18">导出</string>
+    <string name="text_19">恢复内置</string>
+    <string name="text_20">历史记录</string>
+    <string name="text_21">历史</string>
+    <string name="text_22">收藏</string>
+    <string name="text_23">清空</string>
+    <string name="text_24">导出收藏</string>
+    <string name="text_25">开源 ✦</string>
 </resources>

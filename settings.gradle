@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AstroDice"
 include ':app'
+include ':libllama'
+include ':app-en'

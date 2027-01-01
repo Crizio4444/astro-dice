@@ -1,0 +1,162 @@
+#include <jni.h>
+#include <string>
+#include <vector>
+#include <mutex>
+#include <android/log.h>
+
+#include "llama.h"
+#include "common.h"
+
+#define LOG_TAG "AstroDiceLlama"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+struct LlamaSession {
+    llama_model* model = nullptr;
+    int n_batch = 512;
+    int n_ctx = 2048;
+    bool stop = false;
+};
+
+static LlamaSession g_session;
+static std::mutex g_mutex;
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_astrodice_app_LlamaBridge_nativeLoadModel(JNIEnv* env, jclass /*clazz*/, jstring jpath) {
+    const char* path = env->GetStringUTFChars(jpath, nullptr);
+    if (path == nullptr) return JNI_FALSE;
+
+    std::lock_guard<std::mutex> lock(g_mutex);
+
+    if (g_session.model) {
+        llama_model_free(g_session.model);
+        g_session = LlamaSession();
+    }
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.n_gpu_layers = 0;
+
+    g_session.model = llama_model_load_from_file(path, mparams);
+    env->ReleaseStringUTFChars(jpath, path);
+
+    if (g_session.model == nullptr) {
+        LOGE("Failed to load model");
+        return JNI_FALSE;
+    }
+
+    LOGI("Model loaded OK");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_astrodice_app_LlamaBridge_nativeGenerate(
+        JNIEnv* env,
+        jclass /*clazz*/,
+        jstring jprompt,
+        jint maxTokens,
+        jfloat temperature,
+        jstring /*jstopSequences*/) {
+    const char* prompt_cstr = env->GetStringUTFChars(jprompt, nullptr);
+    if (prompt_cstr == nullptr) return env->NewStringUTF("");
+    std::string prompt(prompt_cstr);
+    env->ReleaseStringUTFChars(jprompt, prompt_cstr);
+
+    std::lock_guard<std::mutex> lock(g_mutex);
+
+    if (g_session.model == nullptr) {
+        return env->NewStringUTF("");
+    }
+
+    const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
+
+    llama_context_params cparams = llama_context_default_params();
+    cparams.n_ctx = g_session.n_ctx;
+    cparams.n_batch = g_session.n_batch;
+    cparams.n_ubatch = g_session.n_batch;
+
+    llama_context* ctx = llama_init_from_model(g_session.model, cparams);
+    if (ctx == nullptr) {
+        LOGE("Failed to create context");
+        return env->NewStringUTF("");
+    }
+
+    // Tokenize prompt
+    std::vector<llama_token> tokens;
+    tokens.resize(prompt.size() + 16);
+    int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
+    if (n_tokens < 0) {
+        tokens.resize(-n_tokens);
+        n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
+    }
+    tokens.resize(n_tokens);
+
+    // Build sampler
+    llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(sampler, llama_sampler_init_min_p(0.05f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(1234));
+
+    g_session.stop = false;
+    std::string result;
+    int n_cur = (int)tokens.size();
+
+    // Decode prompt in batches
+    for (size_t i = 0; i < tokens.size(); ) {
+        size_t batch_size = std::min(tokens.size() - i, (size_t)g_session.n_batch);
+        llama_batch batch = llama_batch_init((int)batch_size, 0, 1);
+        for (size_t j = 0; j < batch_size; ++j) {
+            common_batch_add(batch, tokens[i + j], (int)(i + j), {0}, false);
+        }
+        batch.logits[batch.n_tokens - 1] = 1;
+        int ret = llama_decode(ctx, batch);
+        llama_batch_free(batch);
+        if (ret != 0) {
+            llama_sampler_free(sampler);
+            llama_free(ctx);
+            return env->NewStringUTF("");
+        }
+        i += batch_size;
+    }
+
+    // Generate tokens
+    for (int i = 0; i < maxTokens && !g_session.stop; ++i) {
+        llama_token new_token_id = llama_sampler_sample(sampler, ctx, -1);
+
+        if (llama_vocab_is_eog(vocab, new_token_id)) {
+            break;
+        }
+
+        char piece[256];
+        int n = llama_token_to_piece(vocab, new_token_id, piece, sizeof(piece), 0, true);
+        if (n > 0) {
+            result.append(piece, n);
+        }
+
+        llama_batch batch = llama_batch_init(1, 0, 1);
+        common_batch_add(batch, new_token_id, n_cur++, {0}, true);
+        int ret = llama_decode(ctx, batch);
+        llama_batch_free(batch);
+        if (ret != 0) {
+            break;
+        }
+    }
+
+    llama_sampler_free(sampler);
+    llama_free(ctx);
+
+    return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_astrodice_app_LlamaBridge_nativeStop(JNIEnv* /*env*/, jclass /*clazz*/) {
+    g_session.stop = true;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_astrodice_app_LlamaBridge_nativeUnload(JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_session.model) {
+        llama_model_free(g_session.model);
+        g_session.model = nullptr;
+    }
+}

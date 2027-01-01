@@ -85,10 +85,11 @@ public class RulesEngine {
                 }
             }
         }
-        // 回退到 assets/rules.json
+        // 回退到 assets/rules.json（中文版）或 rules_en.json（英文版）
         json = null;
+        String rulesAsset = "en".equals(BuildConfig.APP_LANGUAGE) ? "rules_en.json" : "rules.json";
         try {
-            json = readAll(context.getAssets().open("rules.json"));
+            json = readAll(context.getAssets().open(rulesAsset));
         } catch (Exception ignored) {
         }
         if (json != null) {

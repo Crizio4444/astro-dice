@@ -39,6 +39,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
@@ -49,9 +50,6 @@ public class MainActivity extends Activity {
     private static final String[] HOUSE_GLYPHS = {"Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ", "Ⅺ", "Ⅻ"};
 
     private static final String PREFS = "astro_dice_prefs";
-    private static final String KEY_API_BASE = "api_base";
-    private static final String KEY_API_KEY = "api_key";
-    private static final String KEY_API_MODEL = "api_model";
     private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
@@ -59,12 +57,14 @@ public class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_RULES = 101;
     private static final int REQUEST_EXPORT_RULES = 102;
 
+    private static final boolean IS_EN = "en".equals(BuildConfig.APP_LANGUAGE);
+
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private RulesEngine rulesEngine;
-    private AiClient aiClient;
+    private LocalAiClient localAiClient;
     private HistoryStore historyStore;
     private ChatStore chatStore;
     private DocxExporter docxExporter;
@@ -77,10 +77,7 @@ public class MainActivity extends Activity {
     private ScrollView mainScroll;
     private EditText etQuestion;
     private Button btnRoll;
-    private EditText etApiBase, etApiKey, etApiModel;
-    private Button btnSaveApi, btnTestApi;
     private Switch switchAiEnabled;
-    private TextView tvApiStatus;
     private LinearLayout aiSettingsBody;
     private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
@@ -108,6 +105,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (IS_EN) {
+            Locale locale = new Locale("en");
+            Locale.setDefault(locale);
+            android.content.res.Configuration config = getResources().getConfiguration();
+            config.setLocale(locale);
+            getResources().updateConfiguration(config, getResources().getDisplayMetrics());
+        }
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
@@ -116,7 +120,7 @@ public class MainActivity extends Activity {
         if (rulesEngine.getLoadError() != null) {
             toast(rulesEngine.getLoadError());
         }
-        aiClient = new AiClient();
+        localAiClient = new LocalAiClient(this);
         historyStore = new HistoryStore(this);
         chatStore = new ChatStore(this);
         docxExporter = new DocxExporter(rulesEngine, chatStore);
@@ -135,13 +139,7 @@ public class MainActivity extends Activity {
         mainScroll = findViewById(R.id.main_scroll);
         etQuestion = findViewById(R.id.et_question);
         btnRoll = findViewById(R.id.btn_roll);
-        etApiBase = findViewById(R.id.et_api_base);
-        etApiKey = findViewById(R.id.et_api_key);
-        etApiModel = findViewById(R.id.et_api_model);
-        btnSaveApi = findViewById(R.id.btn_save_api);
-        btnTestApi = findViewById(R.id.btn_test_api);
         switchAiEnabled = findViewById(R.id.switch_ai_enabled);
-        tvApiStatus = findViewById(R.id.tv_api_status);
         aiSettingsBody = findViewById(R.id.ai_settings_body);
         aiSettingsArrow = findViewById(R.id.ai_settings_arrow);
         tvHistoryAll = findViewById(R.id.tv_history_all);
@@ -173,11 +171,6 @@ public class MainActivity extends Activity {
 
         btnRoll.setOnClickListener(v -> roll());
         btnAiRetry.setOnClickListener(v -> retryAi());
-        btnSaveApi.setOnClickListener(v -> {
-            saveApiSettings();
-            toast("AI 设置已保存");
-        });
-        btnTestApi.setOnClickListener(v -> testApi());
         switchAiEnabled.setChecked(aiEnabled());
         switchAiEnabled.setOnCheckedChangeListener((btn, checked) -> {
             sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply();
@@ -202,10 +195,6 @@ public class MainActivity extends Activity {
             sp().edit().putBoolean(KEY_SETTINGS_OPEN, settingsOpen).apply();
             applySettingsOpen();
         });
-
-        etApiBase.setText(apiBase());
-        etApiKey.setText(apiKey());
-        etApiModel.setText(apiModel());
 
         showFavoritesOnly = sp().getBoolean(KEY_HISTORY_FILTER, false);
         tvHistoryAll.setOnClickListener(v -> setHistoryFilter(false));
@@ -271,7 +260,7 @@ public class MainActivity extends Activity {
 
     private void showResult(String planet, String sign, String houseNum) {
         String question = etQuestion.getText().toString().trim();
-        String title = planet + " · " + sign + " · 第" + houseNum + "宫";
+        String title = formatTitle(planet, sign, houseNum);
         String head;
         String combo;
         try {
@@ -279,8 +268,8 @@ public class MainActivity extends Activity {
             combo = rulesEngine.ruleCombo(planet, sign, houseNum);
         } catch (Exception e) {
             tvResultTitle.setText(title);
-            tvResultBody.setText("规则文件解析失败：" + e.getMessage()
-                    + "\n请重新安装 App 或检查 assets/rules.json。");
+            tvResultBody.setText(t("规则文件解析失败：", "Failed to parse rules: ") + e.getMessage()
+                    + "\n" + t("请重新安装 App 或检查 assets/rules.json。", "Please reinstall the app or check assets/rules.json."));
             resultCard.setVisibility(View.VISIBLE);
             historyStore.add(planet, sign, houseNum, question);
             renderHistory();
@@ -294,7 +283,7 @@ public class MainActivity extends Activity {
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         loadChatPanel();
         btnAiRetry.setVisibility(View.GONE);
-        if (aiEnabled() && !apiKey().isEmpty()) {
+        if (aiEnabled()) {
             requestAi(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
         }
     }
@@ -315,9 +304,6 @@ public class MainActivity extends Activity {
     private void requestAi(final long seq, final String historyId, final String head, final String reference,
                            final String planet, final String sign, final String houseNum,
                            final String question) {
-        final String base = apiBase();
-        final String key = apiKey();
-        final String model = apiModel();
         final String userPrompt;
         try {
             userPrompt = rulesEngine.buildAiPrompt(planet, sign, houseNum, question);
@@ -325,10 +311,20 @@ public class MainActivity extends Activity {
             return;
         }
         historyStore.markAiRequested(historyId);
-        aiClient.chat(base, key, model, userPrompt, new AiClient.Callback() {
+        localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
-                handleAiResult(seq, historyId, text);
+                localAiClient.generate(systemPrompt() + "\n\n" + userPrompt, new LocalAiClient.Callback() {
+                    @Override
+                    public void onResult(String aiText) {
+                        handleAiResult(seq, historyId, aiText);
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        handleAiResult(seq, historyId, null);
+                    }
+                });
             }
 
             @Override
@@ -336,6 +332,19 @@ public class MainActivity extends Activity {
                 handleAiResult(seq, historyId, null);
             }
         });
+    }
+
+    private String systemPrompt() {
+        if (IS_EN) {
+            return "You are an astrological dice interpreter in the AstroDice system. "
+                    + "Three dice: Planet = core energy, Sign = flavor/modulation, House = life domain. "
+                    + "Weave the three symbols into one flowing river-like narrative. "
+                    + "Tone: concise, oracular. End with one Do / one Don't. Reply in English.";
+        }
+        return "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
+                + "请结合用户提供的行星落座、行星落宫、星座宫位关键词与宫主星信息，"
+                + "把三颗骰子的意象融成一条河的叙事，语气简净如断语，"
+                + "结尾给出一句宜/忌建议，只输出解读正文。请用中文回复。";
     }
 
     private void handleAiResult(long seq, String historyId, String result) {
@@ -347,7 +356,7 @@ public class MainActivity extends Activity {
             return;
         }
         historyStore.updateAi(historyId, result);
-        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        String title = formatTitle(currentPlanet, currentSign, currentHouse);
         chatStore.addMessage(historyId, title, "assistant", result);
         if (historyId.equals(currentHistoryId)) {
             btnAiRetry.setVisibility(View.GONE);
@@ -366,10 +375,10 @@ public class MainActivity extends Activity {
     // ---------- AI 对话 ----------
 
     private void resetChatPanel() {
-        chatTitle.setText("AI 对话");
+        chatTitle.setText(t("AI 对话", "AI Chat"));
         chatMessages.removeAllViews();
         TextView hint = new TextView(this);
-        hint.setText("请先掷骰子");
+        hint.setText(t("请先掷骰子", "Please roll the dice first"));
         hint.setTextColor(0x88FFFFFF);
         hint.setTextSize(14);
         hint.setGravity(Gravity.CENTER);
@@ -386,7 +395,7 @@ public class MainActivity extends Activity {
         if (!aiEnabled()) {
             chatMessages.removeAllViews();
             TextView hint = new TextView(this);
-            hint.setText("请先在 AI 设置中启用 AI 解读");
+            hint.setText(t("请先在 AI 设置中启用 AI 解读", "Please enable local AI in settings"));
             hint.setTextColor(0x88FFFFFF);
             hint.setTextSize(14);
             hint.setGravity(Gravity.CENTER);
@@ -395,25 +404,13 @@ public class MainActivity extends Activity {
             btnChatSend.setEnabled(false);
             return;
         }
-        if (apiKey().isEmpty()) {
-            chatMessages.removeAllViews();
-            TextView hint = new TextView(this);
-            hint.setText("请先在 AI 设置中配置 API Key");
-            hint.setTextColor(0x88FFFFFF);
-            hint.setTextSize(14);
-            hint.setGravity(Gravity.CENTER);
-            chatMessages.addView(hint);
-            etChatInput.setEnabled(false);
-            btnChatSend.setEnabled(false);
-            return;
-        }
-        chatTitle.setText("AI 对话");
-        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        chatTitle.setText(t("AI 对话", "AI Chat"));
+        String title = formatTitle(currentPlanet, currentSign, currentHouse);
         String systemContent;
         try {
             systemContent = rulesEngine.buildAiPrompt(currentPlanet, currentSign, currentHouse, currentQuestion);
         } catch (Exception e) {
-            toast("构建对话上下文失败：" + e.getMessage());
+            toast(t("构建对话上下文失败：", "Failed to build chat context: ") + e.getMessage());
             return;
         }
         chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
@@ -454,13 +451,13 @@ public class MainActivity extends Activity {
 
     private void sendChatInput() {
         if (currentHistoryId == null) {
-            toast("请先掷骰子");
+            toast(t("请先掷骰子", "Please roll the dice first"));
             return;
         }
         String text = etChatInput.getText().toString().trim();
         if (text.isEmpty()) return;
         etChatInput.setText("");
-        String title = currentPlanet + " · " + currentSign + " · 第" + currentHouse + "宫";
+        String title = formatTitle(currentPlanet, currentSign, currentHouse);
         addChatMessageView("user", text);
         chatStore.addMessage(currentHistoryId, title, "user", text);
         chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
@@ -493,8 +490,8 @@ public class MainActivity extends Activity {
     }
 
     private void sendChatMessage(String title) {
-        JSONArray messages = chatStore.messages(currentHistoryId);
-        aiClient.chatWithHistory(apiBase(), apiKey(), apiModel(), messages, new AiClient.Callback() {
+        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
+        localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 addChatMessageView("assistant", text);
@@ -505,7 +502,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
-                addChatMessageView("assistant", "（AI 回复失败：" + error + "）");
+                String err = IS_EN ? "(AI reply failed: " + error + ")" : "（AI 回复失败：" + error + "）";
+                addChatMessageView("assistant", err);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
             }
@@ -518,70 +516,13 @@ public class MainActivity extends Activity {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
-    private String apiBase() {
-        return sp().getString(KEY_API_BASE, AiClient.DEFAULT_API_BASE).trim();
-    }
-
-    private String apiKey() {
-        String k = sp().getString(KEY_API_KEY, BuildConfig.MOONSHOT_API_KEY);
-        return k == null ? "" : k.trim();
-    }
-
     private boolean aiEnabled() {
         return sp().getBoolean(KEY_AI_ENABLED, false);
-    }
-
-    private String apiModel() {
-        String m = sp().getString(KEY_API_MODEL, BuildConfig.MOONSHOT_MODEL);
-        m = m == null ? "" : m.trim();
-        return m.isEmpty() ? "kimi-k2.6" : m;
-    }
-
-    private void saveApiSettings() {
-        sp().edit()
-                .putString(KEY_API_BASE, etApiBase.getText().toString().trim())
-                .putString(KEY_API_KEY, etApiKey.getText().toString().trim())
-                .putString(KEY_API_MODEL, etApiModel.getText().toString().trim())
-                .apply();
     }
 
     private void applySettingsOpen() {
         aiSettingsBody.setVisibility(settingsOpen ? View.VISIBLE : View.GONE);
         aiSettingsArrow.setText(settingsOpen ? "▾" : "▸");
-    }
-
-    private void testApi() {
-        saveApiSettings();
-        final String base = apiBase();
-        final String key = apiKey();
-        final String model = apiModel();
-        if (key.isEmpty()) {
-            tvApiStatus.setText("⚠ 请先填写 API Key 再测试");
-            return;
-        }
-        tvApiStatus.setText("测试中…");
-        btnTestApi.setEnabled(false);
-        new Thread(() -> {
-            long t0 = System.currentTimeMillis();
-            String error = null;
-            int modelCount = -1;
-            try {
-                modelCount = aiClient.listModels(base, key);
-                aiClient.pingChat(base, key, model);
-            } catch (Exception e) {
-                error = e.getMessage();
-            }
-            final boolean ok = error == null;
-            final long ms = System.currentTimeMillis() - t0;
-            final int n = modelCount;
-            final String text = ok
-                    ? "✓ 连接成功（" + ms + "ms）：发现 " + n + " 个模型，" + model + " 可用"
-                    : "✗ 测试失败：" + error;
-            handler.post(() -> {
-                tvApiStatus.setText(text);
-                btnTestApi.setEnabled(true);
-            });
-        }).start();
     }
 
     // ---------- 历史记录 ----------
@@ -615,7 +556,7 @@ public class MainActivity extends Activity {
             }
             if (arr.length() == 0 || !hasAny) {
                 TextView empty = new TextView(this);
-                empty.setText(showFavoritesOnly ? "还没有收藏" : "还没有记录");
+                empty.setText(showFavoritesOnly ? t("还没有收藏", "No favorites yet") : t("还没有记录", "No records yet"));
                 empty.setTextColor(0x88FFFFFF);
                 historyList.addView(empty);
                 return;
@@ -646,15 +587,15 @@ public class MainActivity extends Activity {
                 tv.setOnClickListener(v -> openHistory(openIt));
                 tv.setOnLongClickListener(v -> {
                     new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("删除记录")
-                            .setMessage("确定要删除这条记录吗？")
-                            .setPositiveButton("确定", (d, which) -> {
+                            .setTitle(t("删除记录", "Delete Record"))
+                            .setMessage(t("确定要删除这条记录吗？", "Are you sure you want to delete this record?"))
+                            .setPositiveButton(t("确定", "OK"), (d, which) -> {
                                 historyStore.delete(itemId);
                                 chatStore.delete(itemId);
                                 renderHistory();
-                                toast("已删除该记录");
+                                toast(t("已删除该记录", "Record deleted"));
                             })
-                            .setNegativeButton("取消", null)
+                            .setNegativeButton(t("取消", "Cancel"), null)
                             .show();
                     return true;
                 });
@@ -696,10 +637,10 @@ public class MainActivity extends Activity {
         String houseNum = it.optString("house");
         String question = it.optString("question");
         String title = it.optString("title");
-        if (title.isEmpty()) title = planet + " · " + sign + " · 第" + houseNum + "宫";
+        if (title.isEmpty()) title = formatTitle(planet, sign, houseNum);
         if (planet.isEmpty() || sign.isEmpty() || houseNum.isEmpty()) {
             tvResultTitle.setText(title);
-            tvResultBody.setText("该记录缺少骰子明细，无法还原解读。");
+            tvResultBody.setText(t("该记录缺少骰子明细，无法还原解读。", "This record is missing dice details and cannot be restored."));
             resultCard.setVisibility(View.VISIBLE);
             scrollToResult();
             return;
@@ -721,8 +662,8 @@ public class MainActivity extends Activity {
             combo = rulesEngine.ruleCombo(planet, sign, houseNum);
         } catch (Exception e) {
             tvResultTitle.setText(title);
-            tvResultBody.setText("规则文件解析失败：" + e.getMessage()
-                    + "\n请重新安装 App 或检查 assets/rules.json。");
+            tvResultBody.setText(t("规则文件解析失败：", "Failed to parse rules: ") + e.getMessage()
+                    + "\n" + t("请重新安装 App 或检查 assets/rules.json。", "Please reinstall the app or check assets/rules.json."));
             resultCard.setVisibility(View.VISIBLE);
             scrollToResult();
             return;
@@ -733,7 +674,7 @@ public class MainActivity extends Activity {
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
         boolean aiMissing = it.optString("ai").isEmpty();
-        btnAiRetry.setVisibility(aiMissing && aiEnabled() && !apiKey().isEmpty() ? View.VISIBLE : View.GONE);
+        btnAiRetry.setVisibility(aiMissing && aiEnabled() ? View.VISIBLE : View.GONE);
         loadChatPanel();
         scrollToResult();
     }
@@ -755,7 +696,7 @@ public class MainActivity extends Activity {
             if (it != null && !it.optBoolean("fav", false)) chatStore.delete(it.optString("id"));
         }
         renderHistory();
-        toast(removed > 0 ? "已清空非收藏历史" : "没有可清空的非收藏历史");
+        toast(removed > 0 ? t("已清空非收藏历史", "Non-favorite history cleared") : t("没有可清空的非收藏历史", "No non-favorite history to clear"));
     }
 
     // ---------- 占星师专属功能：自定义规则 ----------
@@ -862,13 +803,13 @@ public class MainActivity extends Activity {
 
     private void refreshAstrologerStatus() {
         tvAstrologerStatus.setText(rulesEngine.hasCustomRules()
-                ? "当前使用：自定义规则" : "当前使用：内置规则");
+                ? t("当前使用：自定义规则", "Using custom rules") : t("当前使用：内置规则", "Using built-in rules"));
     }
 
     private void saveCustomRules() {
         webCustomRules.evaluateJavascript("JSON.parse(getRules())", value -> {
             if (value == null || value.isEmpty() || "null".equals(value)) {
-                toast("规则内容为空");
+                toast(t("规则内容为空", "Rules are empty"));
                 return;
             }
             String error = rulesEngine.setCustomRules(value);
@@ -876,9 +817,9 @@ public class MainActivity extends Activity {
                 refreshAstrologerStatus();
                 clearCurrentResult();
                 renderHistory();
-                toast("自定义规则已保存并生效");
+                toast(t("自定义规则已保存并生效", "Custom rules saved"));
             } else {
-                toast("规则保存失败：" + error);
+                toast(t("规则保存失败：", "Failed to save rules: ") + error);
             }
         });
     }
@@ -934,13 +875,13 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_IMPORT_RULES);
         } catch (Exception e) {
-            toast("未找到文件选择器");
+            toast(t("未找到文件选择器", "No file picker found"));
         }
     }
 
     private void exportCustomRules() {
         if (!rulesEngine.hasCustomRules()) {
-            toast("没有自定义规则可导出");
+            toast(t("没有自定义规则可导出", "No custom rules to export"));
             return;
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -949,22 +890,22 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_EXPORT_RULES);
         } catch (Exception e) {
-            toast("无法打开导出界面");
+            toast(t("无法打开导出界面", "Cannot open export dialog"));
         }
     }
 
     private void resetCustomRules() {
         new AlertDialog.Builder(this)
-                .setTitle("恢复内置规则")
-                .setMessage("确定要清除自定义规则并恢复内置规则吗？")
-                .setPositiveButton("确定", (d, which) -> {
+                .setTitle(t("恢复内置规则", "Restore Built-in Rules"))
+                .setMessage(t("确定要清除自定义规则并恢复内置规则吗？", "Clear custom rules and restore built-in rules?"))
+                .setPositiveButton(t("确定", "OK"), (d, which) -> {
                     rulesEngine.clearCustomRules();
                     refreshAstrologerStatus();
                     loadRulesIntoEditor();
                     clearCurrentResult();
-                    toast("已恢复内置规则");
+                    toast(t("已恢复内置规则", "Built-in rules restored"));
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(t("取消", "Cancel"), null)
                 .show();
     }
 
@@ -992,12 +933,12 @@ public class MainActivity extends Activity {
                 if (it != null && it.optBoolean("fav", false)) favs.put(it);
             }
             if (favs.length() == 0) {
-                toast("没有收藏可导出");
+                toast(t("没有收藏可导出", "No favorites to export"));
                 return;
             }
             showExportSelectionDialog(favs);
         } catch (Exception e) {
-            toast("导出失败：" + e.getMessage());
+            toast(t("导出失败：", "Export failed: ") + e.getMessage());
         }
     }
 
@@ -1008,7 +949,7 @@ public class MainActivity extends Activity {
         container.setPadding(pad, pad, pad, pad);
 
         TextView label = new TextView(this);
-        label.setText("文件名");
+        label.setText(t("文件名", "File name"));
         label.setTextColor(0xBBFFFFFF);
         label.setTextSize(13);
         container.addView(label);
@@ -1047,11 +988,11 @@ public class MainActivity extends Activity {
         scroll.addView(container);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("选择要导出的收藏")
+                .setTitle(t("选择要导出的收藏", "Select favorites to export"))
                 .setView(scroll)
-                .setPositiveButton("导出", (d, which) -> {
+                .setPositiveButton(t("导出", "Export"), (d, which) -> {
                     if (selected.isEmpty()) {
-                        toast("未选择任何收藏");
+                        toast(t("未选择任何收藏", "No favorites selected"));
                         return;
                     }
                     pendingExportIds = selected;
@@ -1062,7 +1003,7 @@ public class MainActivity extends Activity {
                     intent.putExtra(Intent.EXTRA_TITLE, fileName);
                     startActivityForResult(intent, REQUEST_CREATE_DOC);
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(t("取消", "Cancel"), null)
                 .create();
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFFFFFFF);
@@ -1083,11 +1024,11 @@ public class MainActivity extends Activity {
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                     docxExporter.generate(out, pendingExportIds, historyStore.all());
                     handler.post(() -> {
-                        toast("收藏已导出");
+                        toast(t("收藏已导出", "Favorites exported"));
                         openDocxForEdit(uri);
                     });
                 } catch (Exception e) {
-                    handler.post(() -> toast("导出失败：" + e.getMessage()));
+                    handler.post(() -> toast(t("导出失败：", "Export failed: ") + e.getMessage()));
                 } finally {
                     pendingExportIds = null;
                 }
@@ -1108,9 +1049,9 @@ public class MainActivity extends Activity {
                         loadRulesIntoEditor();
                         clearCurrentResult();
                         renderHistory();
-                        toast("自定义规则已导入并生效");
+                        toast(t("自定义规则已导入并生效", "Custom rules imported"));
                     } else {
-                        toast("规则导入失败：" + msg);
+                        toast(t("规则导入失败：", "Failed to import rules: ") + msg);
                     }
                 });
             }).start();
@@ -1118,9 +1059,9 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                     rulesEngine.exportCustomRules(out);
-                    handler.post(() -> toast("自定义规则已导出"));
+                    handler.post(() -> toast(t("自定义规则已导出", "Custom rules exported")));
                 } catch (Exception e) {
-                    handler.post(() -> toast("规则导出失败：" + e.getMessage()));
+                    handler.post(() -> toast(t("规则导出失败：", "Failed to export rules: ") + e.getMessage()));
                 }
             }).start();
         }
@@ -1136,7 +1077,7 @@ public class MainActivity extends Activity {
         try {
             startActivity(intent);
         } catch (Exception e) {
-            toast("未找到可编辑 Word 的应用");
+            toast(t("未找到可编辑 Word 的应用", "No Word editor app found"));
         }
     }
 
@@ -1155,6 +1096,17 @@ public class MainActivity extends Activity {
             if (arr[i].equals(v)) return i;
         }
         return 0;
+    }
+
+    private String t(String zh, String en) {
+        return IS_EN ? en : zh;
+    }
+
+    private String formatTitle(String planet, String sign, String houseNum) {
+        if (IS_EN) {
+            return planet + " · " + sign + " · House " + houseNum;
+        }
+        return planet + " · " + sign + " · 第" + houseNum + "宫";
     }
 
     private static String readAll(InputStream in) throws Exception {
