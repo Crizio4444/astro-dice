@@ -22,15 +22,15 @@ git clone --depth 1 https://github.com/ggml-org/llama.cpp.git libllama/src/main/
 
 | 版本 | 路径 | 默认文件名 |
 |------|------|-----------|
-| 中文版 | `app/src/main/assets/models/` | `qwen2.5-1.5b-instruct-q4_k_m.gguf` |
-| 英文版 | `app-en/src/main/assets/models/` | `llama-3.2-3b-instruct-q4_k_s.gguf` |
+| 中文版 | `app/src/main/assets/models/` | `qwen2.5-0.5b-instruct-q4_k_m.gguf` |
+| 英文版 | `app-en/src/main/assets/models/` | `llama-3.2-1b-instruct-q4_k_m.gguf` |
 
 ### 推荐模型下载
 
-- 中文版：Qwen2.5-1.5B-Instruct Q4_K_M（约 1.0 GB）
-  - Hugging Face: `bartowski/Qwen2.5-1.5B-Instruct-GGUF`
-- 英文版：Llama-3.2-3B-Instruct Q4_K_S（约 1.8 GB）
-  - Hugging Face: `bartowski/Llama-3.2-3B-Instruct-GGUF`
+- 中文版：Qwen2.5-0.5B-Instruct Q4_K_M（约 380 MB）
+  - Hugging Face: `bartowski/Qwen2.5-0.5B-Instruct-GGUF`
+- 英文版：Llama-3.2-1B-Instruct Q4_K_M（约 770 MB）
+  - Hugging Face: `bartowski/Llama-3.2-1B-Instruct-GGUF`
 
 ### 更换模型
 
