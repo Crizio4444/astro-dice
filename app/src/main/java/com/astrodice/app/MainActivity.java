@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
             chatExpandedHeight = Math.max(screenHeight - dp(28), dp(300));
             applyChatOpen();
         });
-        tvAiModel.setText(t("本地 AI 模型：Qwen3-1.7B-Instruct Q4_K_M", "Local AI: Phi-4 Mini 3.8B Instruct Q4_K_M"));
+        tvAiModel.setText(t("本地 AI 模型：Qwen2.5-1.5B-Instruct Q4_K_M", "Local AI: Llama-3.2-3B-Instruct Q4_K_S"));
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
@@ -350,7 +350,12 @@ public class MainActivity extends Activity {
                 .replace("<|im_start|>", "")
                 .replace("<|think|>", "")
                 .replace("<|/think|>", "")
-                .replace("<|end|>", "");
+                .replace("<|end|>", "")
+                .replace("<|eot_id|>", "")
+                .replace("<|end_of_text|>", "")
+                .replace("<|start_header_id|>", "")
+                .replace("<|end_header_id|>", "")
+                .replace("<|begin_of_text|>", "");
         // Remove markdown code blocks
         text = text.replaceAll("```[\\s\\S]*?```", "");
         text = text.replaceAll("`([^`]*)`", "$1");
@@ -393,9 +398,9 @@ public class MainActivity extends Activity {
 
     private String buildChatPrompt(String system, String user) {
         if (IS_EN) {
-            return "<|system|>\n" + system + "<|end|>\n"
-                    + "<|user|>\n" + user + "<|end|>\n"
-                    + "<|assistant|>\n";
+            return "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n" + system + "<|eot_id|>"
+                    + "<|start_header_id|>user<|end_header_id|>\n\n" + user + "<|eot_id|>"
+                    + "<|start_header_id|>assistant<|end_header_id|>\n\n";
         }
         return "<|im_start|>system\n" + system + "<|im_end|>\n"
                 + "<|im_start|>user\n" + user + "<|im_end|>\n"

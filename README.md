@@ -12,7 +12,7 @@
 - **AI 解读默认开启**：掷骰后自动加载本地模型生成 AI 综合段，无需开关设置。
 - **AI 对话可收起**：AI 对话窗口标题栏可点击展开/收起，状态自动保存。
 - **本地规则编辑器**：「占星师专属功能」提供 JSON 编辑器，可保存/恢复/导入/导出自定义规则。
-- **大模型分片打包**：英文版模型超过 Android 单资源 2 GB 上限，自动按分片读取并在运行时合并。
+- **模型体积优化**：中文版约 1.0 GB，英文版约 1.9 GB，均可在单 assets 文件内打包。
 - **APK 命名区分语言**：构建产物自动命名为 `AstroDice-zh-debug-v1.1.apk` / `AstroDice-en-debug-v1.1.apk`。
 - **仅支持 arm64-v8a**：本地 AI 推理目前只编译了 arm64 架构。
 
@@ -47,8 +47,8 @@
 |---|---|
 | Android 版本 | 7.0 及以上（minSdk 24） |
 | CPU 架构 | 仅 `arm64-v8a` |
-| 内存建议 | 中文版 3 GB+，英文版 5 GB+ |
-| 存储空间 | 中文版约 1.2 GB，英文版约 2.5 GB（安装后模型会再复制一份到内部存储） |
+| 内存建议 | 中文版 3 GB+，英文版 4 GB+ |
+| 存储空间 | 中文版约 1.0 GB，英文版约 1.9 GB（安装后模型会再复制一份到内部存储） |
 
 ## 三、模型文件（不入 Git，需自行放置）
 
@@ -56,25 +56,19 @@ App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里�
 
 ### 中文版
 
-- 模型：`Qwen3-1.7B-Q4_K_M.gguf`
-- 目标路径：`app/src/main/assets/models/qwen3-1.7b-instruct-q4_k_m.gguf`
-- 大小：约 1.1 GB
-- 下载来源（ModelScope）：[unsloth/Qwen3-1.7B-GGUF](https://www.modelscope.cn/models/unsloth/Qwen3-1.7B-GGUF)
+- 模型：`Qwen2.5-1.5B-Instruct-Q4_K_M.gguf`
+- 目标路径：`app/src/main/assets/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`
+- 大小：约 1.0 GB
+- 下载来源（ModelScope）：[bartowski/Qwen2.5-1.5B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Qwen2.5-1.5B-Instruct-GGUF)
 
 ### 英文版
 
-- 模型：`Phi-4-mini-instruct-Q4_K_M.gguf`
-- 目标路径：`app-en/src/main/assets/models/phi-4-mini-3.8b-instruct-q4_k_m.gguf`
-- 大小：约 2.4 GB
-- 下载来源（ModelScope）：[bartowski/microsoft_Phi-4-mini-instruct-GGUF](https://www.modelscope.cn/models/bartowski/microsoft_Phi-4-mini-instruct-GGUF)
+- 模型：`Llama-3.2-3B-Instruct-Q4_K_S.gguf`
+- 目标路径：`app-en/src/main/assets/models/llama-3.2-3b-instruct-q4_k_s.gguf`
+- 大小：约 1.9 GB
+- 下载来源（ModelScope）：[bartowski/Llama-3.2-3B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Llama-3.2-3B-Instruct-GGUF)
 
-> 由于 Android 单个资源文件不能超过 2 GB，英文版模型需要切成 ≤1 GB 的分片再打包：
-> ```bash
-> cd app-en/src/main/assets/models
-> split -b 1073741824 -d -a 1 phi-4-mini-3.8b-instruct-q4_k_m.gguf phi-4-mini-3.8b-instruct-q4_k_m.gguf.part
-> rm phi-4-mini-3.8b-instruct-q4_k_m.gguf
-> ```
-> 运行时会自动把 `*.part0`、`*.part1`、`*.part2` 合并到手机内部存储。
+> 两个模型均小于 Android 2 GB 单资源上限，直接放入 assets 即可，无需分片。
 
 ## 四、AI 解读与 AI 对话
 
@@ -162,12 +156,12 @@ cp -r astro-dice/. /root/.picoclaw/workspace/skills/astro-dice/
 ```
 app/src/main/
 ├── assets/rules.json                   ← 中文版解读规则（改这里）
-├── assets/models/qwen3-1.7b-instruct-q4_k_m.gguf
+├── assets/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 ├── java/com/astrodice/app/             ← Java 源码（与 app-en 共享）
 └── res/                                ← 界面布局、颜色、图标
 app-en/src/main/
 ├── assets/rules_en.json                ← 英文版规则（当前为中文拷贝，需翻译）
-├── assets/models/phi-4-mini-3.8b-instruct-q4_k_m.gguf.part*
+├── assets/models/llama-3.2-3b-instruct-q4_k_m.gguf
 └── res/values-en/strings.xml           ← 英文界面字符串
 libllama/                               ← llama.cpp JNI 桥接模块
 astro-dice/                             ← PicoClaw 技能插件（目录名 = 技能名）

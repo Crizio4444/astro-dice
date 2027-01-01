@@ -143,19 +143,22 @@ public class ChatStore {
         StringBuilder sb = new StringBuilder();
         boolean isEn = "en".equals(BuildConfig.APP_LANGUAGE);
         if (isEn) {
-            sb.append("<|system|>\n").append(systemPrompt).append("<|end|>\n");
+            sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n")
+              .append(systemPrompt).append("<|eot_id|>");
             for (int i = 0; i < messages.length(); i++) {
                 JSONObject msg = messages.optJSONObject(i);
                 if (msg == null) continue;
                 String role = msg.optString("role");
                 String content = msg.optString("content");
                 if ("user".equals(role)) {
-                    sb.append("<|user|>\n").append(content).append("<|end|>\n");
+                    sb.append("<|start_header_id|>user<|end_header_id|>\n\n")
+                      .append(content).append("<|eot_id|>");
                 } else if ("assistant".equals(role)) {
-                    sb.append("<|assistant|>\n").append(content).append("<|end|>\n");
+                    sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n")
+                      .append(content).append("<|eot_id|>");
                 }
             }
-            sb.append("<|assistant|>\n");
+            sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n");
         } else {
             sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n");
             for (int i = 0; i < messages.length(); i++) {
