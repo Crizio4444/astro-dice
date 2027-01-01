@@ -134,7 +134,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         }
     }
 
-    // Decode prompt in batches
+    // Decode prompt in batches; report first 50% of progress here
     for (size_t i = 0; i < tokens.size(); ) {
         size_t batch_size = std::min(tokens.size() - i, (size_t)g_session.n_batch);
         llama_batch batch = llama_batch_init((int)batch_size, 0, 1);
@@ -150,6 +150,11 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
             return env->NewStringUTF("");
         }
         i += batch_size;
+        if (progressMethod != nullptr && callback != nullptr) {
+            int percent = (int)(i * 50LL / tokens.size());
+            if (percent > 49) percent = 49;
+            env->CallVoidMethod(callback, progressMethod, percent);
+        }
     }
 
     // Generate tokens
@@ -190,7 +195,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         }
 
         if (progressMethod != nullptr && callback != nullptr) {
-            int percent = (int)((i + 1) * 100LL / maxTokens);
+            int percent = 50 + (int)((i + 1) * 50LL / maxTokens);
             if (percent > 100) percent = 100;
             env->CallVoidMethod(callback, progressMethod, percent);
         }

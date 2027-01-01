@@ -47,8 +47,8 @@
 |---|---|
 | Android 版本 | 7.0 及以上（minSdk 24） |
 | CPU 架构 | 仅 `arm64-v8a` |
-| 内存建议 | 中文版 3 GB+，英文版 4 GB+ |
-| 存储空间 | 中文版约 1.0 GB，英文版约 1.9 GB（安装后模型会再复制一份到内部存储） |
+| 内存建议 | 中文版 2 GB+，英文版 3 GB+ |
+| 存储空间 | 中文版约 0.6 GB，英文版约 1.2 GB（安装后模型会再复制一份到内部存储） |
 
 ## 三、模型文件（不入 Git，需自行放置）
 
@@ -56,17 +56,17 @@ App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里�
 
 ### 中文版
 
-- 模型：`Qwen2.5-1.5B-Instruct-Q4_K_M.gguf`
-- 目标路径：`app/src/main/assets/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`
-- 大小：约 1.0 GB
-- 下载来源（ModelScope）：[bartowski/Qwen2.5-1.5B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Qwen2.5-1.5B-Instruct-GGUF)
+- 模型：`Qwen2.5-0.5B-Instruct-Q4_K_M.gguf`
+- 目标路径：`app/src/main/assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf`
+- 大小：约 0.6 GB
+- 下载来源（ModelScope）：[bartowski/Qwen2.5-0.5B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Qwen2.5-0.5B-Instruct-GGUF)
 
 ### 英文版
 
-- 模型：`Llama-3.2-3B-Instruct-Q4_K_S.gguf`
-- 目标路径：`app-en/src/main/assets/models/llama-3.2-3b-instruct-q4_k_s.gguf`
-- 大小：约 1.9 GB
-- 下载来源（ModelScope）：[bartowski/Llama-3.2-3B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Llama-3.2-3B-Instruct-GGUF)
+- 模型：`Llama-3.2-1B-Instruct-Q4_K_M.gguf`
+- 目标路径：`app-en/src/main/assets/models/llama-3.2-1b-instruct-q4_k_m.gguf`
+- 大小：约 1.2 GB
+- 下载来源（ModelScope）：[bartowski/Llama-3.2-1B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Llama-3.2-1B-Instruct-GGUF)
 
 > 两个模型均小于 Android 2 GB 单资源上限，直接放入 assets 即可，无需分片。
 
@@ -156,12 +156,12 @@ cp -r astro-dice/. /root/.picoclaw/workspace/skills/astro-dice/
 ```
 app/src/main/
 ├── assets/rules.json                   ← 中文版解读规则（改这里）
-├── assets/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+├── assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
 ├── java/com/astrodice/app/             ← Java 源码（与 app-en 共享）
 └── res/                                ← 界面布局、颜色、图标
 app-en/src/main/
 ├── assets/rules_en.json                ← 英文版规则（当前为中文拷贝，需翻译）
-├── assets/models/llama-3.2-3b-instruct-q4_k_m.gguf
+├── assets/models/llama-3.2-1b-instruct-q4_k_m.gguf
 └── res/values-en/strings.xml           ← 英文界面字符串
 libllama/                               ← llama.cpp JNI 桥接模块
 astro-dice/                             ← PicoClaw 技能插件（目录名 = 技能名）

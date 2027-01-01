@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
             chatExpandedHeight = Math.max(screenHeight - dp(28), dp(300));
             applyChatOpen();
         });
-        tvAiModel.setText(t("本地 AI 模型：Qwen2.5-1.5B-Instruct Q4_K_M", "Local AI: Llama-3.2-3B-Instruct Q4_K_S"));
+        tvAiModel.setText(t("本地 AI 模型：Qwen2.5-0.5B-Instruct Q4_K_M", "Local AI: Llama-3.2-1B-Instruct Q4_K_M"));
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
