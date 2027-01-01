@@ -1184,34 +1184,22 @@ public class MainActivity extends Activity {
         handler.post(() -> tvDeviceInfo.setText(formatDeviceInfo(profile)));
 
         final java.util.List<String> base = buildDefaultKeywords(profile);
-        final String deviceInfo = formatDeviceInfo(profile).replace("\n", ", ");
-        final String joined = TextUtils.join(", ", base);
-        tvSearchStatus.setText(t("正在让 AI 选择搜索源…", "Asking AI to choose search source…"));
-        logLocalModelEvent(t("AI 选择搜索源：设备 ", "AI choosing source: ") + deviceInfo);
-        String prompt = "Choose a GGUF model search source. Options: hf-mirror, huggingface. " +
-                "Device: " + deviceInfo + ". " +
-                "Keywords: " + joined + ". " +
-                "Reply exactly one word: hf-mirror or huggingface. Prefer hf-mirror for users in mainland China.";
-        localAiClient.generate(prompt, 16, new LocalAiClient.Callback() {
+        tvSearchStatus.setText(t("正在探测最佳搜索源…", "Probing best search source…"));
+        logLocalModelEvent(t("正在探测最佳搜索源…", "Probing best search source…"));
+        java.util.List<String> candidates = java.util.Arrays.asList(ModelHubSearch.HF_MIRROR, ModelHubSearch.HF);
+        SourceSelector.selectBestSource(candidates, new SourceSelector.Callback() {
             @Override
-            public void onResult(String text) {
-                String source = parsePreferredSource(text);
-                logLocalModelEvent(t("AI 选择搜索源结果：", "AI chose source: ") + source);
+            public void onResult(String source, int latencyMs) {
+                logLocalModelEvent(t("已选择搜索源：", "Selected source: ") + sourceName(source) + " (" + latencyMs + "ms)");
                 doSearch(base, source);
             }
+
             @Override
             public void onError(String error) {
-                logLocalModelEvent(t("AI 选择搜索源失败，使用默认源：", "AI source choice failed, fallback: ") + error);
-                doSearch(base, "https://hf-mirror.com");
+                logLocalModelEvent(t("探测搜索源失败：", "Source probe failed: ") + desensitizeError(error));
+                tvSearchStatus.setText(t("当前网络无法访问模型仓库，请检查网络或稍后再试", "Cannot reach model hubs. Please check network and retry."));
             }
         });
-    }
-
-    private String parsePreferredSource(String text) {
-        if (text == null) return "https://hf-mirror.com";
-        String lower = text.toLowerCase(Locale.US).trim();
-        if (lower.contains("huggingface") || lower.contains("hugging-face")) return "https://huggingface.co";
-        return "https://hf-mirror.com";
     }
 
     private String formatDeviceInfo(DeviceProfiler.Profile p) {

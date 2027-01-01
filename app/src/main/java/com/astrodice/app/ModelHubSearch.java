@@ -43,8 +43,8 @@ public class ModelHubSearch {
         void onError(String error);
     }
 
-    private static final String HF_MIRROR = "https://hf-mirror.com";
-    private static final String HF = "https://huggingface.co";
+    public static final String HF_MIRROR = "https://hf-mirror.com";
+    public static final String HF = "https://huggingface.co";
     private static final String[] SOURCE_ORDER = {HF_MIRROR, HF};
     private static final int MAX_REPOS = 12;
     private static final int MAX_FILES_PER_REPO = 5;
