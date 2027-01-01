@@ -359,7 +359,13 @@ public class MainActivity extends Activity {
             aiDebugLog.append("\n").append(detail);
         }
         aiDebugLog.append("\n\n");
-        tvRawAiOutput.setText(aiDebugLog.toString());
+        final String text = aiDebugLog.toString();
+        tvRawAiOutput.post(() -> {
+            tvRawAiOutput.setText(text);
+            tvRawAiOutput.requestLayout();
+            View parent = (View) tvRawAiOutput.getParent();
+            if (parent != null) parent.requestLayout();
+        });
     }
 
     private void logPrompt(String prompt) {
