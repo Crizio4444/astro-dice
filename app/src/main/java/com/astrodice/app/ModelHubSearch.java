@@ -86,61 +86,49 @@ public class ModelHubSearch {
     }
 
     private static List<ModelInfo> searchOnSource(String baseUrl, List<String> keywords) throws Exception {
-        LinkedHashMap<String, String> repoIds = new LinkedHashMap<>();
+        LinkedHashMap<String, JSONObject> repos = new LinkedHashMap<>();
         for (String kw : keywords) {
             if (kw == null || kw.trim().isEmpty()) continue;
             String encoded = URLEncoder.encode(kw.trim(), "UTF-8");
-            String url = baseUrl + "/api/models?search=" + encoded + "&sort=downloads&limit=20";
+            String url = baseUrl + "/api/models?search=" + encoded + "&filter=gguf&full=true&sort=downloads&limit=20";
             String json = httpGet(url);
             JSONArray arr = new JSONArray(json);
-            for (int i = 0; i < arr.length() && repoIds.size() < MAX_REPOS; i++) {
+            for (int i = 0; i < arr.length() && repos.size() < MAX_REPOS; i++) {
                 JSONObject obj = arr.optJSONObject(i);
                 if (obj == null) continue;
                 String modelId = obj.optString("modelId", "");
                 if (modelId.isEmpty()) continue;
-                if (!repoIds.containsKey(modelId)) {
-                    repoIds.put(modelId, obj.optString("id", modelId));
+                if (!repos.containsKey(modelId)) {
+                    repos.put(modelId, obj);
                 }
             }
         }
 
         List<ModelInfo> result = new ArrayList<>();
-        for (String modelId : repoIds.keySet()) {
-            List<ModelInfo> files = listGgufFiles(baseUrl, modelId);
-            result.addAll(files);
-        }
-        return result;
-    }
-
-    private static List<ModelInfo> listGgufFiles(String baseUrl, String modelId) {
-        List<ModelInfo> list = new ArrayList<>();
-        try {
-            String encoded = modelId.replace("/", "%2F");
-            String url = baseUrl + "/api/models/" + encoded + "/tree/main/";
-            String json = httpGet(url);
-            JSONArray arr = new JSONArray(json);
+        for (JSONObject obj : repos.values()) {
+            String modelId = obj.optString("modelId", "");
+            JSONArray siblings = obj.optJSONArray("siblings");
+            if (modelId.isEmpty() || siblings == null) continue;
             int count = 0;
-            for (int i = 0; i < arr.length() && count < MAX_FILES_PER_REPO; i++) {
-                JSONObject obj = arr.optJSONObject(i);
-                if (obj == null || !"file".equals(obj.optString("type"))) continue;
-                String path = obj.optString("path", "");
+            for (int i = 0; i < siblings.length() && count < MAX_FILES_PER_REPO; i++) {
+                JSONObject sib = siblings.optJSONObject(i);
+                if (sib == null) continue;
+                String path = sib.optString("rfilename", "");
                 if (!path.toLowerCase(Locale.US).endsWith(".gguf")) continue;
-                long size = obj.optLong("size", 0);
                 ModelInfo info = new ModelInfo();
                 info.repoId = modelId;
                 info.fileName = path;
                 info.id = sanitizeId(modelId + "_" + path.replace(".gguf", ""));
                 info.name = path.replace(".gguf", "");
-                info.sizeBytes = size;
+                info.sizeBytes = 0; // will be filled from Content-Length during download
                 info.downloadUrl = baseUrl + "/" + modelId + "/resolve/main/" + path;
                 info.source = baseUrl;
                 detectLanguage(info);
-                list.add(info);
+                result.add(info);
                 count++;
             }
-        } catch (Exception ignored) {
         }
-        return list;
+        return result;
     }
 
     private static void detectLanguage(ModelInfo info) {

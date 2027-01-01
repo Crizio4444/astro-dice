@@ -1313,7 +1313,8 @@ public class MainActivity extends Activity {
             row.setPadding(0, dp(8), 0, dp(8));
 
             TextView tv = new TextView(this);
-            String label = info.name + "\n" + DeviceProfiler.formatSize(info.sizeBytes)
+            String sizeLabel = info.sizeBytes > 0 ? DeviceProfiler.formatSize(info.sizeBytes) : t("未知大小", "Unknown size");
+            String label = info.name + "\n" + sizeLabel
                     + " · " + ("zh".equals(info.language) ? "中文" : "EN")
                     + " · " + info.template;
             tv.setText(label);
