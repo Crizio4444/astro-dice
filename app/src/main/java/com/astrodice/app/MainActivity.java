@@ -562,35 +562,40 @@ public class MainActivity extends Activity {
 
     private String cleanAiOutput(String text) {
         if (text == null) return "";
-        text = text.replace("<|im_end|>", "")
-                .replace("<|im_start|>", "")
-                .replace("<|think|>", "")
-                .replace("<|/think|>", "")
-                .replace("<|end|>", "")
-                .replace("<|eot_id|>", "")
-                .replace("<|end_of_text|>", "")
-                .replace("<|start_header_id|>", "")
-                .replace("<|end_header_id|>", "")
-                .replace("<|begin_of_text|>", "");
+        // Truncate at the first occurrence of any special/end token
+        String[] stopTokens = {
+                "<|im_end|>", "<|im_start|>", "<|think|>", "<|/think|>", "<|end|>",
+                "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
+                "<|begin_of_text|>", "<|user|>", "<|assistant|>"
+        };
+        for (String token : stopTokens) {
+            int idx = text.indexOf(token);
+            if (idx >= 0) text = text.substring(0, idx);
+        }
         // Remove markdown code blocks
         text = text.replaceAll("```[\\s\\S]*?```", "");
         text = text.replaceAll("`([^`]*)`", "$1");
         // Trim and collapse whitespace
         text = text.trim();
         text = text.replaceAll("\\n\\s*\\n", "\\n");
-        // Remove repeated consecutive paragraphs/sentences (simple dedup)
+        // Remove repeated paragraphs/sentences globally
         String[] parts = text.split("\\n");
         StringBuilder sb = new StringBuilder();
-        String last = null;
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (String part : parts) {
             String trimmed = part.trim();
             if (trimmed.isEmpty()) continue;
-            if (last != null && last.equals(trimmed)) continue;
+            if (seen.contains(trimmed)) continue;
+            seen.add(trimmed);
             if (sb.length() > 0) sb.append("\n");
             sb.append(trimmed);
-            last = trimmed;
         }
-        return sb.toString().trim();
+        String result = sb.toString().trim();
+        // Limit length
+        if (result.length() > 200) {
+            result = result.substring(0, 200) + "…";
+        }
+        return result;
     }
 
     private String systemPrompt() {
@@ -598,17 +603,17 @@ public class MainActivity extends Activity {
             return "You are an astrological dice interpreter in the AstroDice system. "
                     + "Three dice: Planet = core energy, Sign = flavor/modulation, House = life domain. "
                     + "Weave the three symbols into one flowing river-like narrative. "
-                    + "Output only the interpretation as plain text: 2-3 concise sentences (~60 words). "
+                    + "Output only the interpretation as a single plain-text paragraph: 2-3 concise sentences (~60 words). "
                     + "End with one Do and one Don't. "
-                    + "Do not use markdown, code blocks, think tags, XML tags, or special tokens. "
-                    + "Do not explain the rules, apologize, repeat yourself, or show your reasoning. "
+                    + "Do not use markdown, code blocks, think tags, XML tags, lists, bullets, or special tokens. "
+                    + "Do not explain the rules, apologize, repeat sentences, or show your reasoning. "
                     + "Reply in English.";
         }
         return "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
-                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段纯文本解读（50-80 字）。"
+                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段纯文本解读（50-80 字），不要分条、不要列表。"
                 + "先一句话概括，再一句细节，最后一句宜/忌建议。"
                 + "不要使用 markdown、代码块、<|think|> 等标签或 <|im_end|> 等特殊标记。"
-                + "不要解释规则、不要道歉、不要重复内容、不要展示思考过程。"
+                + "不要解释规则、不要道歉、不要重复句子、不要展示思考过程。"
                 + "请用中文回复。";
     }
 
