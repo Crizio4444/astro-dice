@@ -24,7 +24,9 @@ public class LocalAiClient {
     private static final String MODEL_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
     private static final int MAX_TOKENS = 256;
     private static final float TEMPERATURE = 0.7f;
-    private static final String[] STOP_SEQUENCES = {"<|im_end|>", "<|end|>"};
+    private static final String[] STOP_SEQUENCES = {
+            "<|im_end|>", "<|end|>", "<|im_start|>", "<|think|>", "<|/think|>"
+    };
 
     private final Context context;
     private final Handler handler;

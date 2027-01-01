@@ -344,19 +344,51 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String cleanAiOutput(String text) {
+        if (text == null) return "";
+        text = text.replace("<|im_end|>", "")
+                .replace("<|im_start|>", "")
+                .replace("<|think|>", "")
+                .replace("<|/think|>", "")
+                .replace("<|end|>", "");
+        // Remove markdown code blocks
+        text = text.replaceAll("```[\\s\\S]*?```", "");
+        text = text.replaceAll("`([^`]*)`", "$1");
+        // Trim and collapse whitespace
+        text = text.trim();
+        text = text.replaceAll("\\n\\s*\\n", "\\n");
+        // Remove repeated consecutive paragraphs/sentences (simple dedup)
+        String[] parts = text.split("\\n");
+        StringBuilder sb = new StringBuilder();
+        String last = null;
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) continue;
+            if (last != null && last.equals(trimmed)) continue;
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(trimmed);
+            last = trimmed;
+        }
+        return sb.toString().trim();
+    }
+
     private String systemPrompt() {
         if (IS_EN) {
             return "You are an astrological dice interpreter in the AstroDice system. "
                     + "Three dice: Planet = core energy, Sign = flavor/modulation, House = life domain. "
                     + "Weave the three symbols into one flowing river-like narrative. "
-                    + "Output only the interpretation: 2-3 concise sentences (~60 words). "
-                    + "End with one Do and one Don't. Do not explain the rules, apologize, or repeat the dice info. "
+                    + "Output only the interpretation as plain text: 2-3 concise sentences (~60 words). "
+                    + "End with one Do and one Don't. "
+                    + "Do not use markdown, code blocks, think tags, XML tags, or special tokens. "
+                    + "Do not explain the rules, apologize, repeat yourself, or show your reasoning. "
                     + "Reply in English.";
         }
         return "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
-                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段解读正文（50-80 字）。"
+                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段纯文本解读（50-80 字）。"
                 + "先一句话概括，再一句细节，最后一句宜/忌建议。"
-                + "不要解释规则、不要道歉、不要重复骰面信息。请用中文回复。";
+                + "不要使用 markdown、代码块、<|think|> 等标签或 <|im_end|> 等特殊标记。"
+                + "不要解释规则、不要道歉、不要重复内容、不要展示思考过程。"
+                + "请用中文回复。";
     }
 
     private String buildChatPrompt(String system, String user) {
@@ -372,7 +404,8 @@ public class MainActivity extends Activity {
 
     private void handleAiResult(long seq, String historyId, String result) {
         if (seq != rollSeq) return;
-        if (result == null || result.isEmpty()) {
+        result = cleanAiOutput(result);
+        if (result.isEmpty()) {
             if (historyId.equals(currentHistoryId)) {
                 tvAiResult.setText(t("AI 解读生成失败", "AI interpretation failed"));
                 btnAiRetry.setVisibility(View.VISIBLE);
@@ -523,6 +556,7 @@ public class MainActivity extends Activity {
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
+                text = cleanAiOutput(text);
                 pendingBubble.setText(text);
                 chatStore.addMessage(currentHistoryId, title, "assistant", text);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));

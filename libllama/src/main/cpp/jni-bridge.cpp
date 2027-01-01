@@ -165,13 +165,13 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
             result.append(piece, n);
         }
 
-        // Check stop sequences
+        // Check stop sequences (substring match to handle trailing whitespace / newlines)
         bool stopped = false;
         for (const auto& stop : stop_seqs) {
             if (stop.empty()) continue;
-            if (result.size() >= stop.size() &&
-                result.compare(result.size() - stop.size(), stop.size(), stop) == 0) {
-                result.resize(result.size() - stop.size());
+            size_t pos = result.find(stop);
+            if (pos != std::string::npos) {
+                result.resize(pos);
                 stopped = true;
                 break;
             }
