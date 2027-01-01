@@ -215,6 +215,16 @@
                 android:textColor="#E8E8E8"
                 android:textSize="14sp" />
 
+            <TextView
+                android:id="@+id/tv_ai_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:lineSpacingExtra="4dp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
             <Button
                 android:id="@+id/btn_ai_retry"
                 android:layout_width="match_parent"

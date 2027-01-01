@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
 
     private TextView dicePlanet, diceSign, diceHouse;
     private TextView dicePlanetGlyph, diceSignGlyph, diceHouseGlyph;
-    private TextView tvResultTitle, tvResultBody;
+    private TextView tvResultTitle, tvResultBody, tvAiResult;
     private LinearLayout resultCard, historyList;
     private Button btnAiRetry;
     private ScrollView mainScroll;
@@ -131,6 +131,7 @@ public class MainActivity extends Activity {
         diceHouseGlyph = findViewById(R.id.dice_house_glyph);
         tvResultTitle = findViewById(R.id.tv_result_title);
         tvResultBody = findViewById(R.id.tv_result_body);
+        tvAiResult = findViewById(R.id.tv_ai_result);
         resultCard = findViewById(R.id.result_card);
         btnAiRetry = findViewById(R.id.btn_ai_retry);
         historyList = findViewById(R.id.history_list);
@@ -273,12 +274,15 @@ public class MainActivity extends Activity {
         tvResultTitle.setText(title);
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
+        tvAiResult.setVisibility(View.GONE);
         String historyId = historyStore.add(planet, sign, houseNum, question);
         renderHistory();
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         loadChatPanel();
         btnAiRetry.setVisibility(View.GONE);
         if (aiEnabled()) {
+            tvAiResult.setVisibility(View.VISIBLE);
+            tvAiResult.setText(t("正在生成 AI 解读…", "Generating AI interpretation…"));
             requestAi(rollSeq, historyId, head, combo, planet, sign, houseNum, question);
         }
     }
@@ -323,6 +327,11 @@ public class MainActivity extends Activity {
                         tvAiStatus.setText(t("本地模型调用失败", "Local model call failed"));
                         handleAiResult(seq, historyId, null);
                     }
+                }, percent -> {
+                    String label = t("正在生成 AI 解读…", "Generating AI interpretation…");
+                    String status = t("正在调用本地模型生成解读", "Generating with local model");
+                    tvAiResult.setText(label + " " + percent + "%");
+                    tvAiStatus.setText(status + " " + percent + "%");
                 });
             }
 
@@ -351,6 +360,7 @@ public class MainActivity extends Activity {
         if (seq != rollSeq) return;
         if (result == null || result.isEmpty()) {
             if (historyId.equals(currentHistoryId)) {
+                tvAiResult.setText(t("AI 解读生成失败", "AI interpretation failed"));
                 btnAiRetry.setVisibility(View.VISIBLE);
             }
             return;
@@ -360,6 +370,7 @@ public class MainActivity extends Activity {
         chatStore.addMessage(historyId, title, "assistant", result);
         if (historyId.equals(currentHistoryId)) {
             btnAiRetry.setVisibility(View.GONE);
+            tvAiResult.setText("✦AI " + result);
             loadChatPanel();
         }
         renderHistory();
@@ -510,6 +521,9 @@ public class MainActivity extends Activity {
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
             }
+        }, percent -> {
+            String label = t("正在生成", "Generating");
+            pendingBubble.setText(label + " " + percent + "%");
         });
     }
 
@@ -681,7 +695,14 @@ public class MainActivity extends Activity {
         cacheCurrentResult(historyId, head, combo, planet, sign, houseNum, question);
         tvResultBody.setText(head + combo);
         resultCard.setVisibility(View.VISIBLE);
-        boolean aiMissing = it.optString("ai").isEmpty();
+        String ai = it.optString("ai");
+        if (!ai.isEmpty()) {
+            tvAiResult.setVisibility(View.VISIBLE);
+            tvAiResult.setText("✦AI " + ai);
+        } else {
+            tvAiResult.setVisibility(View.GONE);
+        }
+        boolean aiMissing = ai.isEmpty();
         btnAiRetry.setVisibility(aiMissing && aiEnabled() ? View.VISIBLE : View.GONE);
         loadChatPanel();
         scrollToResult();

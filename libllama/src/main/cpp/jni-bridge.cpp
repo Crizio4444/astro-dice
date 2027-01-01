@@ -55,7 +55,8 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         jstring jprompt,
         jint maxTokens,
         jfloat temperature,
-        jstring /*jstopSequences*/) {
+        jstring /*jstopSequences*/,
+        jobject callback) {
     const char* prompt_cstr = env->GetStringUTFChars(jprompt, nullptr);
     if (prompt_cstr == nullptr) return env->NewStringUTF("");
     std::string prompt(prompt_cstr);
@@ -100,6 +101,16 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
     std::string result;
     int n_cur = (int)tokens.size();
 
+    // Progress callback
+    jmethodID progressMethod = nullptr;
+    jclass callbackClass = nullptr;
+    if (callback != nullptr) {
+        callbackClass = env->GetObjectClass(callback);
+        if (callbackClass != nullptr) {
+            progressMethod = env->GetMethodID(callbackClass, "onProgress", "(I)V");
+        }
+    }
+
     // Decode prompt in batches
     for (size_t i = 0; i < tokens.size(); ) {
         size_t batch_size = std::min(tokens.size() - i, (size_t)g_session.n_batch);
@@ -138,6 +149,12 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         llama_batch_free(batch);
         if (ret != 0) {
             break;
+        }
+
+        if (progressMethod != nullptr && callback != nullptr) {
+            int percent = (int)((i + 1) * 100LL / maxTokens);
+            if (percent > 100) percent = 100;
+            env->CallVoidMethod(callback, progressMethod, percent);
         }
     }
 

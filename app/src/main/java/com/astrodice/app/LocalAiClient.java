@@ -81,11 +81,15 @@ public class LocalAiClient {
     }
 
     public void generate(final String prompt, final Callback callback) {
+        generate(prompt, callback, null);
+    }
+
+    public void generate(final String prompt, final Callback callback, final LlamaBridge.ProgressCallback progress) {
         if (!modelLoaded) {
             ensureModel(new Callback() {
                 @Override
                 public void onResult(String text) {
-                    generate(prompt, callback);
+                    generate(prompt, callback, progress);
                 }
 
                 @Override
@@ -97,7 +101,7 @@ public class LocalAiClient {
         }
         executor.execute(() -> {
             try {
-                String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, null);
+                String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, null, progress);
                 final String trimmed = result == null ? "" : result.trim();
                 handler.post(() -> callback.onResult(trimmed));
             } catch (Exception e) {
