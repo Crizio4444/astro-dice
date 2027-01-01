@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
     private Button btnRoll;
     private TextView tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnChatSend;
-    private TextView tvAstrologerStatus, chatTitle;
+    private TextView tvAstrologerStatus, chatTitle, tvAiModel, tvAiStatus;
     private LinearLayout chatPanel, chatMessages;
     private ScrollView chatScroll;
     private EditText etChatInput;
@@ -148,6 +148,8 @@ public class MainActivity extends Activity {
         chatScroll = findViewById(R.id.chat_scroll);
         chatMessages = findViewById(R.id.chat_messages);
         chatTitle = findViewById(R.id.chat_title);
+        tvAiModel = findViewById(R.id.tv_ai_model);
+        tvAiStatus = findViewById(R.id.tv_ai_status);
         etChatInput = findViewById(R.id.et_chat_input);
         btnChatSend = findViewById(R.id.btn_chat_send);
         chatPanel.post(() -> {
@@ -155,6 +157,7 @@ public class MainActivity extends Activity {
             chatExpandedHeight = Math.max(screenHeight - dp(28), dp(300));
             applyChatOpen();
         });
+        tvAiModel.setText(t("本地 AI 模型：Qwen3-1.7B-Instruct Q4_K_M", "Local AI: Phi-4 Mini 3.8B Instruct Q4_K_M"));
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
@@ -303,17 +306,21 @@ public class MainActivity extends Activity {
             return;
         }
         historyStore.markAiRequested(historyId);
+        tvAiStatus.setText(t("正在准备本地模型…", "Preparing local model…"));
         localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
+                tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
                 localAiClient.generate(systemPrompt() + "\n\n" + userPrompt, new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {
+                        tvAiStatus.setText(t("本地模型调用成功", "Local model call succeeded"));
                         handleAiResult(seq, historyId, aiText);
                     }
 
                     @Override
                     public void onError(String error) {
+                        tvAiStatus.setText(t("本地模型调用失败", "Local model call failed"));
                         handleAiResult(seq, historyId, null);
                     }
                 });
@@ -321,6 +328,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
+                tvAiStatus.setText(t("本地模型准备失败", "Local model preparation failed"));
                 handleAiResult(seq, historyId, null);
             }
         });
