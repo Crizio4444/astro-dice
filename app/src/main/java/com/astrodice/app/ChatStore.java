@@ -138,11 +138,11 @@ public class ChatStore {
         save(new JSONObject());
     }
 
-    public String toPrompt(String historyId, String systemPrompt) {
+    public String toPrompt(String historyId, String systemPrompt, String template) {
         JSONArray messages = messages(historyId);
         StringBuilder sb = new StringBuilder();
-        boolean isEn = "en".equals(BuildConfig.APP_LANGUAGE);
-        if (isEn) {
+        boolean isLlama3 = "llama3".equals(template);
+        if (isLlama3) {
             sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n")
               .append(systemPrompt).append("<|eot_id|>");
             for (int i = 0; i < messages.length(); i++) {

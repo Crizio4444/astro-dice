@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -35,6 +36,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -64,6 +66,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private RulesEngine rulesEngine;
+    private ModelManager modelManager;
     private LocalAiClient localAiClient;
     private HistoryStore historyStore;
     private ChatStore chatStore;
@@ -102,6 +105,11 @@ public class MainActivity extends Activity {
     private EditText etAiApiUrl, etAiApiKey, etAiModel;
     private Button btnAiTest, btnAiSave;
     private TextView tvAiConfigStatus;
+    private LinearLayout aiLocalPanel, aiRemotePanel;
+    private TextView tvLocalModelStatus, tvDeviceInfo, tvSearchStatus;
+    private EditText etSearchKeywords;
+    private Button btnGetDeviceInfo, btnSearchModels, btnLoadModel;
+    private LinearLayout llSearchResults, llInstalledModels;
     private int selectedTab = 0;
 
     private String currentHistoryId, currentHead, currentCombo;
@@ -131,7 +139,11 @@ public class MainActivity extends Activity {
         if (rulesEngine.getLoadError() != null) {
             toast(rulesEngine.getLoadError());
         }
-        localAiClient = new LocalAiClient(this);
+        modelManager = new ModelManager(this);
+        if (modelManager.getCurrentModelId() == null) {
+            modelManager.setCurrentModelId(BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
+        }
+        localAiClient = new LocalAiClient(this, modelManager);
         historyStore = new HistoryStore(this);
         chatStore = new ChatStore(this);
         docxExporter = new DocxExporter(rulesEngine, chatStore);
@@ -196,6 +208,17 @@ public class MainActivity extends Activity {
         btnAiTest = findViewById(R.id.btn_ai_test);
         btnAiSave = findViewById(R.id.btn_ai_save);
         tvAiConfigStatus = findViewById(R.id.tv_ai_config_status);
+        aiLocalPanel = findViewById(R.id.ai_local_panel);
+        aiRemotePanel = findViewById(R.id.ai_remote_panel);
+        tvLocalModelStatus = findViewById(R.id.tv_local_model_status);
+        tvDeviceInfo = findViewById(R.id.tv_device_info);
+        tvSearchStatus = findViewById(R.id.tv_search_status);
+        etSearchKeywords = findViewById(R.id.et_search_keywords);
+        btnGetDeviceInfo = findViewById(R.id.btn_get_device_info);
+        btnSearchModels = findViewById(R.id.btn_search_models);
+        btnLoadModel = findViewById(R.id.btn_load_model);
+        llSearchResults = findViewById(R.id.ll_search_results);
+        llInstalledModels = findViewById(R.id.ll_installed_models);
 
         setupAiConfigPanel();
         updateAiModelLabel();
@@ -458,7 +481,8 @@ public class MainActivity extends Activity {
     }
 
     private String buildChatPrompt(String system, String user) {
-        if (IS_EN) {
+        String template = detectTemplate(modelManager.getCurrentModelId());
+        if ("llama3".equals(template)) {
             return "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n" + system + "<|eot_id|>"
                     + "<|start_header_id|>user<|end_header_id|>\n\n" + user + "<|eot_id|>"
                     + "<|start_header_id|>assistant<|end_header_id|>\n\n";
@@ -466,6 +490,12 @@ public class MainActivity extends Activity {
         return "<|im_start|>system\n" + system + "<|im_end|>\n"
                 + "<|im_start|>user\n" + user + "<|im_end|>\n"
                 + "<|im_start|>assistant\n";
+    }
+
+    private String detectTemplate(String modelId) {
+        String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
+        if (text.contains("qwen") || text.contains("chatglm") || text.contains("baichuan")) return "qwen2";
+        return "llama3";
     }
 
     private void handleAiResult(long seq, String historyId, String result) {
@@ -649,7 +679,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
+        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt(), detectTemplate(modelManager.getCurrentModelId()));
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
@@ -713,6 +743,14 @@ public class MainActivity extends Activity {
 
         btnAiSave.setOnClickListener(v -> saveAiSettings());
         btnAiTest.setOnClickListener(v -> testAiConnection());
+        btnGetDeviceInfo.setOnClickListener(v -> getDeviceInfo());
+        btnSearchModels.setOnClickListener(v -> searchModels());
+        btnLoadModel.setOnClickListener(v -> loadCurrentModel());
+
+        rgAiMode.setOnCheckedChangeListener((group, checkedId) -> updateAiModePanels());
+        updateAiModePanels();
+        refreshInstalledModels();
+        refreshLocalModelStatus();
 
         if (IS_EN) {
             cbAiEnabled.setText("Enable AI interpretation");
@@ -723,6 +761,10 @@ public class MainActivity extends Activity {
             etAiModel.setHint("Model name");
             btnAiTest.setText("Test");
             btnAiSave.setText("Save");
+            etSearchKeywords.setHint("Search keywords (leave empty for local recommendation)");
+            btnGetDeviceInfo.setText("Get device info");
+            btnSearchModels.setText("Search models");
+            btnLoadModel.setText("Load current model");
         }
     }
 
@@ -744,7 +786,13 @@ public class MainActivity extends Activity {
                 .putString("ai_api_key", etAiApiKey.getText().toString().trim())
                 .putString("ai_model", etAiModel.getText().toString().trim())
                 .apply();
+        if (rbAiLocal.isChecked() && modelManager.getCurrentModelId() == null) {
+            modelManager.setCurrentModelId(BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
+        }
+        updateAiModePanels();
         updateAiModelLabel();
+        refreshInstalledModels();
+        refreshLocalModelStatus();
         tvAiConfigStatus.setText(t("已保存", "Saved"));
     }
 
@@ -777,12 +825,313 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void updateAiModePanels() {
+        boolean local = rbAiLocal.isChecked();
+        aiLocalPanel.setVisibility(local ? View.VISIBLE : View.GONE);
+        aiRemotePanel.setVisibility(local ? View.GONE : View.VISIBLE);
+    }
+
+    private void refreshLocalModelStatus() {
+        String currentId = modelManager.getCurrentModelId();
+        if (currentId == null) currentId = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
+        File f = modelManager.getModelFile(currentId);
+        boolean exists = f != null && f.exists();
+        String status = t("当前模型：", "Current model: ") + currentId;
+        if (exists) {
+            status += " (" + DeviceProfiler.formatSize(f.length()) + ")";
+        } else {
+            status += " " + t("未下载", "not downloaded");
+        }
+        if (localAiClient.isModelReady()) {
+            status += " / " + t("已加载", "loaded");
+        } else if (localAiClient.isPreparing()) {
+            status += " / " + t("准备中", "preparing");
+        } else {
+            status += " / " + t("未加载", "not loaded");
+        }
+        tvLocalModelStatus.setText(status);
+    }
+
+    private void refreshInstalledModels() {
+        llInstalledModels.removeAllViews();
+        final String currentId = modelManager.getCurrentModelId();
+        java.util.List<ModelManager.InstalledModel> list = modelManager.getInstalledModels();
+        if (list.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(t("暂无已安装模型", "No installed models"));
+            empty.setTextColor(0x88FFFFFF);
+            empty.setTextSize(13);
+            llInstalledModels.addView(empty);
+            return;
+        }
+        for (final ModelManager.InstalledModel m : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, dp(8), 0, dp(8));
+
+            TextView tv = new TextView(this);
+            String label = m.name + " (" + DeviceProfiler.formatSize(m.sizeBytes) + ")";
+            if (m.id.equals(currentId)) label += " ✓";
+            tv.setText(label);
+            tv.setTextColor(0xDDFFFFFF);
+            tv.setTextSize(13);
+            row.addView(tv);
+
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+
+            if (!m.id.equals(currentId)) {
+                Button btnSwitch = smallButton(t("切换", "Switch"));
+                btnSwitch.setOnClickListener(v -> {
+                    modelManager.setCurrentModelId(m.id);
+                    localAiClient.unload();
+                    refreshInstalledModels();
+                    refreshLocalModelStatus();
+                    updateAiModelLabel();
+                    toast(t("已切换模型，请重新加载", "Switched model, please reload"));
+                });
+                btns.addView(btnSwitch);
+            }
+            Button btnDel = smallButton(t("删除", "Delete"));
+            btnDel.setOnClickListener(v -> {
+                if (m.id.equals(currentId)) localAiClient.unload();
+                modelManager.deleteModel(m.id);
+                refreshInstalledModels();
+                refreshLocalModelStatus();
+                updateAiModelLabel();
+            });
+            btns.addView(btnDel);
+            row.addView(btns);
+
+            View div = new View(this);
+            div.setBackgroundColor(0x22FFFFFF);
+            row.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
+
+            llInstalledModels.addView(row);
+        }
+    }
+
+    private Button smallButton(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextColor(0xFF000000);
+        b.setBackgroundResource(R.drawable.btn_bg);
+        b.setTextSize(11);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(32));
+        lp.rightMargin = dp(6);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void getDeviceInfo() {
+        tvDeviceInfo.setText(t("正在探测…", "Profiling…"));
+        new Thread(() -> {
+            DeviceProfiler.Profile p = DeviceProfiler.profile(MainActivity.this);
+            StringBuilder sb = new StringBuilder();
+            sb.append(t("总内存：", "Total RAM: ")).append(DeviceProfiler.formatSize(p.totalRamBytes)).append("\n");
+            sb.append(t("可用内存：", "Available RAM: ")).append(DeviceProfiler.formatSize(p.availRamBytes)).append("\n");
+            sb.append(t("CPU 核心：", "CPU cores: ")).append(p.cpuCores).append("\n");
+            sb.append(t("CPU 最高频：", "Max CPU freq: ")).append(p.maxFreqKhz / 1000).append(" MHz\n");
+            sb.append(t("ABI：", "ABI: ")).append(p.abi).append("\n");
+            sb.append(t("性能等级：", "Performance tier: ")).append(p.tier);
+            final String info = sb.toString();
+            handler.post(() -> tvDeviceInfo.setText(info));
+        }).start();
+    }
+
+    private void searchModels() {
+        String manual = etSearchKeywords.getText().toString().trim();
+        if (!manual.isEmpty()) {
+            doSearch(java.util.Collections.singletonList(manual));
+            return;
+        }
+        tvSearchStatus.setText(t("正在用本地模型生成搜索关键词…", "Generating search keywords with local model…"));
+        final DeviceProfiler.Profile profile = DeviceProfiler.profile(this);
+        localAiClient.ensureModel(new LocalAiClient.Callback() {
+            @Override
+            public void onResult(String text) {
+                String prompt = IS_EN
+                        ? "You are a GGUF model selector for Android. Device: total RAM " + DeviceProfiler.formatSize(profile.totalRamBytes)
+                            + ", " + profile.cpuCores + " cores, max " + (profile.maxFreqKhz / 1000) + " MHz, ABI " + profile.abi
+                            + ", tier " + profile.tier
+                            + ". Suggest 2-3 HuggingFace search keywords for GGUF chat/instruct models that fit this device. Output only one keyword per line, no explanation."
+                        : "你是安卓 GGUF 模型导购助手。设备：总内存 " + DeviceProfiler.formatSize(profile.totalRamBytes)
+                            + "，" + profile.cpuCores + " 核，最高频 " + (profile.maxFreqKhz / 1000) + " MHz，ABI " + profile.abi
+                            + "，性能等级 " + profile.tier
+                            + "。请推荐 2-3 个适合该设备运行的 HuggingFace GGUF 聊天/指令模型的搜索关键词。每行只输出一个关键词，不要解释。";
+                localAiClient.generate(prompt, new LocalAiClient.Callback() {
+                    @Override
+                    public void onResult(String text) {
+                        java.util.List<String> keywords = parseKeywordLines(text);
+                        if (keywords.isEmpty()) keywords = defaultKeywords();
+                        doSearch(keywords);
+                    }
+                    @Override
+                    public void onError(String error) {
+                        doSearch(defaultKeywords());
+                    }
+                }, null);
+            }
+            @Override
+            public void onError(String error) {
+                doSearch(defaultKeywords());
+            }
+        });
+    }
+
+    private java.util.List<String> defaultKeywords() {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        if (IS_EN) {
+            list.add("llama-3.2-1b-instruct gguf");
+            list.add("llama-3.2-3b-instruct q4_k_m");
+        } else {
+            list.add("qwen2.5-0.5b-instruct gguf");
+            list.add("qwen2.5-1.5b-instruct q4_k_m");
+        }
+        return list;
+    }
+
+    private java.util.List<String> parseKeywordLines(String text) {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        if (text == null) return list;
+        String[] lines = text.split("\n");
+        for (String line : lines) {
+            String kw = line.trim().replaceAll("^[-\\d\\.\\*\\s]+", "").replaceAll("`", "").trim();
+            if (kw.isEmpty()) continue;
+            list.add(kw);
+        }
+        return list;
+    }
+
+    private void doSearch(java.util.List<String> keywords) {
+        String joined = TextUtils.join(", ", keywords);
+        tvSearchStatus.setText(t("正在搜索：", "Searching: ") + joined);
+        llSearchResults.removeAllViews();
+        ModelHubSearch.search(keywords, new ModelHubSearch.Callback() {
+            @Override
+            public void onResult(java.util.List<ModelHubSearch.ModelInfo> models) {
+                renderSearchResults(models);
+                tvSearchStatus.setText(t("搜索完成，找到 ", "Search complete, found ") + models.size() + t(" 个模型", " models"));
+            }
+            @Override
+            public void onError(String error) {
+                tvSearchStatus.setText(t("搜索失败：", "Search failed: ") + error);
+            }
+        });
+    }
+
+    private void renderSearchResults(java.util.List<ModelHubSearch.ModelInfo> models) {
+        llSearchResults.removeAllViews();
+        if (models.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(t("未找到模型", "No models found"));
+            empty.setTextColor(0x88FFFFFF);
+            empty.setTextSize(13);
+            llSearchResults.addView(empty);
+            return;
+        }
+        java.util.Set<String> installedIds = new java.util.HashSet<>();
+        for (ModelManager.InstalledModel im : modelManager.getInstalledModels()) installedIds.add(im.id);
+        for (final ModelHubSearch.ModelInfo info : models) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, dp(8), 0, dp(8));
+
+            TextView tv = new TextView(this);
+            String label = info.name + "\n" + DeviceProfiler.formatSize(info.sizeBytes)
+                    + " · " + ("zh".equals(info.language) ? "中文" : "EN")
+                    + " · " + info.template;
+            tv.setText(label);
+            tv.setTextColor(0xDDFFFFFF);
+            tv.setTextSize(12);
+            tv.setLineSpacing(3f, 1f);
+            row.addView(tv);
+
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+
+            final TextView tvProgress = new TextView(this);
+            tvProgress.setTextColor(0x99FFFFFF);
+            tvProgress.setTextSize(11);
+            tvProgress.setVisibility(View.GONE);
+
+            if (installedIds.contains(info.id)) {
+                Button btnSwitch = smallButton(t("已安装·切换", "Installed·Switch"));
+                btnSwitch.setOnClickListener(v -> {
+                    modelManager.setCurrentModelId(info.id);
+                    localAiClient.unload();
+                    refreshInstalledModels();
+                    refreshLocalModelStatus();
+                    updateAiModelLabel();
+                    toast(t("已切换模型", "Switched model"));
+                });
+                btns.addView(btnSwitch);
+            } else {
+                Button btnDownload = smallButton(t("下载", "Download"));
+                btnDownload.setOnClickListener(v -> {
+                    btnDownload.setEnabled(false);
+                    tvProgress.setVisibility(View.VISIBLE);
+                    tvProgress.setText("0%");
+                    File tmp = modelManager.getTempFile(info.id);
+                    File out = modelManager.getModelFile(info.id);
+                    ModelDownloader.download(info.downloadUrl, tmp, out, info.sizeBytes, new ModelDownloader.ProgressCallback() {
+                        @Override
+                        public void onProgress(long downloaded, long total, int percent) {
+                            tvProgress.setText(percent + "% (" + DeviceProfiler.formatSize(downloaded) + "/" + DeviceProfiler.formatSize(total) + ")");
+                        }
+                        @Override
+                        public void onComplete(File file) {
+                            btnDownload.setEnabled(true);
+                            btnDownload.setText(t("已下载", "Downloaded"));
+                            tvProgress.setText(t("下载完成", "Download complete"));
+                            refreshInstalledModels();
+                            refreshLocalModelStatus();
+                        }
+                        @Override
+                        public void onError(String error) {
+                            btnDownload.setEnabled(true);
+                            tvProgress.setText(t("下载失败：", "Download failed: ") + error);
+                        }
+                    });
+                });
+                btns.addView(btnDownload);
+                btns.addView(tvProgress);
+            }
+            row.addView(btns);
+
+            View div = new View(this);
+            div.setBackgroundColor(0x22FFFFFF);
+            row.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
+
+            llSearchResults.addView(row);
+        }
+    }
+
+    private void loadCurrentModel() {
+        tvLocalModelStatus.setText(t("正在加载当前模型…", "Loading current model…"));
+        localAiClient.ensureModel(new LocalAiClient.Callback() {
+            @Override
+            public void onResult(String text) {
+                refreshLocalModelStatus();
+                toast(t("模型加载成功", "Model loaded"));
+                updateAiModelLabel();
+            }
+            @Override
+            public void onError(String error) {
+                refreshLocalModelStatus();
+                toast(t("模型加载失败：", "Failed to load model: ") + error);
+            }
+        });
+    }
+
     private void updateAiModelLabel() {
         if (isRemoteMode()) {
             String model = getApiModel();
             tvAiModel.setText(t("外接 API：", "Remote API: ") + (model.isEmpty() ? t("未配置", "Not configured") : model));
         } else {
-            tvAiModel.setText(t("本地 AI 模型：", "Local AI: ") + BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
+            String id = modelManager.getCurrentModelId();
+            if (id == null) id = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
+            tvAiModel.setText(t("本地 AI 模型：", "Local AI: ") + id);
         }
     }
 

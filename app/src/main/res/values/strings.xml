@@ -43,4 +43,13 @@
     <string name="btn_test_connection">测试连接</string>
     <string name="btn_save">保存</string>
     <string name="ai_config_status">状态</string>
+    <string name="ai_local_title">本地模型</string>
+    <string name="ai_local_status">未加载</string>
+    <string name="btn_get_device_info">获取当前设备信息</string>
+    <string name="ai_search_keywords_hint">搜索关键词（留空让本地模型推荐）</string>
+    <string name="btn_search_models">搜索模型</string>
+    <string name="ai_recommended_models">推荐下载</string>
+    <string name="ai_installed_models">已安装模型</string>
+    <string name="btn_load_model">加载当前模型</string>
+    <string name="ai_remote_title">外接 API</string>
 </resources>

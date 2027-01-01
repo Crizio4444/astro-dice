@@ -17,13 +17,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LocalAiClient {
 
-    private static final String MODEL_FILE = BuildConfig.DEFAULT_MODEL;
-    private static final String MODEL_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
+    private static final String BUILT_IN_MODEL_ID = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
+    private static final String BUILT_IN_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
     private static final int MAX_TOKENS = 128;
     private static final float TEMPERATURE = 0.7f;
     private static final long GENERATE_TIMEOUT_MS = 90000;
@@ -33,6 +32,7 @@ public class LocalAiClient {
     };
 
     private final Context context;
+    private final ModelManager modelManager;
     private final Handler handler;
     private final ExecutorService executor;
 
@@ -44,8 +44,9 @@ public class LocalAiClient {
         void onError(String error);
     }
 
-    public LocalAiClient(Context context) {
+    public LocalAiClient(Context context, ModelManager modelManager) {
         this.context = context.getApplicationContext();
+        this.modelManager = modelManager;
         this.handler = new Handler(Looper.getMainLooper());
         this.executor = Executors.newSingleThreadExecutor();
     }
@@ -63,12 +64,26 @@ public class LocalAiClient {
             callback.onResult("");
             return;
         }
+        String currentId = modelManager.getCurrentModelId();
+        if (currentId == null) {
+            modelManager.setCurrentModelId(BUILT_IN_MODEL_ID);
+            currentId = BUILT_IN_MODEL_ID;
+        }
+        final String modelId = currentId;
+        final File modelFile = modelManager.getModelFile(modelId);
+        if (modelFile == null) {
+            callback.onError("未选择本地模型");
+            return;
+        }
         preparing = true;
         executor.execute(() -> {
             try {
-                File modelFile = new File(context.getFilesDir(), MODEL_FILE);
                 if (!modelFile.exists()) {
-                    copyAssetModel(modelFile);
+                    if (modelId.equals(BUILT_IN_MODEL_ID)) {
+                        copyAssetModel(modelFile);
+                    } else {
+                        throw new IOException("模型文件不存在：" + modelFile.getName());
+                    }
                 }
                 boolean ok = LlamaBridge.nativeLoadModel(modelFile.getAbsolutePath());
                 modelLoaded = ok;
@@ -150,8 +165,9 @@ public class LocalAiClient {
     }
 
     private void copyAssetModel(File outFile) throws Exception {
+        outFile.getParentFile().mkdirs();
         AssetManager am = context.getAssets();
-        try (InputStream in = am.open(MODEL_ASSET);
+        try (InputStream in = am.open(BUILT_IN_ASSET);
              FileOutputStream out = new FileOutputStream(outFile)) {
             copyStream(in, out);
             return;
@@ -162,7 +178,7 @@ public class LocalAiClient {
         boolean any = false;
         int idx = 0;
         while (true) {
-            String partName = MODEL_ASSET + ".part" + idx;
+            String partName = BUILT_IN_ASSET + ".part" + idx;
             try (InputStream in = am.open(partName)) {
                 copyStream(in, out);
                 any = true;
@@ -173,7 +189,7 @@ public class LocalAiClient {
         }
         out.close();
         if (!any) {
-            throw new IOException("Model asset not found: " + MODEL_ASSET);
+            throw new IOException("Model asset not found: " + BUILT_IN_ASSET);
         }
     }
 
