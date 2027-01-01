@@ -21,6 +21,8 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -91,6 +93,17 @@ public class MainActivity extends Activity {
     private boolean chatOpen = true;
     private int chatExpandedHeight = -1;
 
+    private LinearLayout mainContainer, tabBar;
+    private TextView tvTabMain, tvTabAiConfig;
+    private ScrollView aiConfigScroll;
+    private CheckBox cbAiEnabled;
+    private RadioGroup rgAiMode;
+    private RadioButton rbAiLocal, rbAiRemote;
+    private EditText etAiApiUrl, etAiApiKey, etAiModel;
+    private Button btnAiTest, btnAiSave;
+    private TextView tvAiConfigStatus;
+    private int selectedTab = 0;
+
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
     private boolean showFavoritesOnly;
@@ -158,7 +171,6 @@ public class MainActivity extends Activity {
             chatExpandedHeight = Math.max(screenHeight - dp(28), dp(300));
             applyChatOpen();
         });
-        tvAiModel.setText(t("本地 AI 模型：Qwen2.5-1.5B-Instruct Q4_K_M", "Local AI: Llama-3.2-3B-Instruct Q4_K_S"));
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
@@ -167,6 +179,26 @@ public class MainActivity extends Activity {
         btnImportRules = findViewById(R.id.btn_import_rules);
         btnExportRules = findViewById(R.id.btn_export_rules);
         btnResetRules = findViewById(R.id.btn_reset_rules);
+
+        mainContainer = findViewById(R.id.main_container);
+        tabBar = findViewById(R.id.tab_bar);
+        tvTabMain = findViewById(R.id.tv_tab_main);
+        tvTabAiConfig = findViewById(R.id.tv_tab_ai_config);
+        mainScroll = findViewById(R.id.main_scroll);
+        aiConfigScroll = findViewById(R.id.ai_config_scroll);
+        cbAiEnabled = findViewById(R.id.cb_ai_enabled);
+        rgAiMode = findViewById(R.id.rg_ai_mode);
+        rbAiLocal = findViewById(R.id.rb_ai_local);
+        rbAiRemote = findViewById(R.id.rb_ai_remote);
+        etAiApiUrl = findViewById(R.id.et_ai_api_url);
+        etAiApiKey = findViewById(R.id.et_ai_api_key);
+        etAiModel = findViewById(R.id.et_ai_model);
+        btnAiTest = findViewById(R.id.btn_ai_test);
+        btnAiSave = findViewById(R.id.btn_ai_save);
+        tvAiConfigStatus = findViewById(R.id.tv_ai_config_status);
+
+        setupAiConfigPanel();
+        updateAiModelLabel();
 
         setupCustomRulesEditor();
 
@@ -310,6 +342,35 @@ public class MainActivity extends Activity {
             return;
         }
         historyStore.markAiRequested(historyId);
+
+        if (isRemoteMode()) {
+            String url = getApiUrl();
+            String key = getApiKey();
+            String model = getApiModel();
+            if (url.isEmpty() || model.isEmpty()) {
+                tvAiStatus.setText(t("外接 API 未配置", "Remote API not configured"));
+                handleAiResult(seq, historyId, null);
+                return;
+            }
+            tvAiStatus.setText(t("正在调用外接 API…", "Calling remote API…"));
+            OpenAiClient.chatCompletion(url, key, model,
+                    buildRemoteMessages(systemPrompt(), userPrompt), 128, 0.7f,
+                    new OpenAiClient.Callback() {
+                        @Override
+                        public void onResult(String aiText) {
+                            tvAiStatus.setText(t("外接 API 调用成功", "Remote API call succeeded"));
+                            handleAiResult(seq, historyId, aiText);
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            tvAiStatus.setText(t("外接 API 调用失败", "Remote API call failed"));
+                            handleAiResult(seq, historyId, null);
+                        }
+                    });
+            return;
+        }
+
         tvAiStatus.setText(t("正在准备本地模型…", "Preparing local model…"));
         localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
@@ -458,7 +519,7 @@ public class MainActivity extends Activity {
         if (!aiEnabled()) {
             chatMessages.removeAllViews();
             TextView hint = new TextView(this);
-            hint.setText(t("请先在 AI 设置中启用 AI 解读", "Please enable local AI in settings"));
+            hint.setText(t("请先在 AI 配置中启用 AI 解读", "Please enable AI in settings"));
             hint.setTextColor(0x88FFFFFF);
             hint.setTextSize(14);
             hint.setGravity(Gravity.CENTER);
@@ -555,9 +616,40 @@ public class MainActivity extends Activity {
     }
 
     private void sendChatMessage(String title) {
-        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
         final TextView pendingBubble = addChatMessageView("assistant", t("正在生成…", "Generating..."));
         chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+
+        if (isRemoteMode()) {
+            String url = getApiUrl();
+            String key = getApiKey();
+            String model = getApiModel();
+            if (url.isEmpty() || model.isEmpty()) {
+                pendingBubble.setText(IS_EN ? "(Remote API not configured)" : "（外接 API 未配置）");
+                return;
+            }
+            OpenAiClient.chatCompletion(url, key, model, chatStore.messages(currentHistoryId), 128, 0.7f,
+                    new OpenAiClient.Callback() {
+                        @Override
+                        public void onResult(String text) {
+                            text = cleanAiOutput(text);
+                            pendingBubble.setText(text);
+                            chatStore.addMessage(currentHistoryId, title, "assistant", text);
+                            chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+                            renderHistory();
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            String err = IS_EN ? "(AI reply failed: " + error + ")" : "（AI 回复失败：" + error + "）";
+                            pendingBubble.setText(err);
+                            chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+                            renderHistory();
+                        }
+                    });
+            return;
+        }
+
+        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
@@ -588,7 +680,120 @@ public class MainActivity extends Activity {
     }
 
     private boolean aiEnabled() {
-        return true;
+        return sp().getBoolean("ai_enabled", true);
+    }
+
+    private boolean isRemoteMode() {
+        return "remote".equals(sp().getString("ai_mode", "local"));
+    }
+
+    private String getApiUrl() {
+        return sp().getString("ai_api_url", "").trim();
+    }
+
+    private String getApiKey() {
+        return sp().getString("ai_api_key", "").trim();
+    }
+
+    private String getApiModel() {
+        return sp().getString("ai_model", "").trim();
+    }
+
+    private void setupAiConfigPanel() {
+        tvTabMain.setOnClickListener(v -> selectTab(0));
+        tvTabAiConfig.setOnClickListener(v -> selectTab(1));
+
+        cbAiEnabled.setChecked(sp().getBoolean("ai_enabled", true));
+        String mode = sp().getString("ai_mode", "local");
+        rbAiLocal.setChecked("local".equals(mode));
+        rbAiRemote.setChecked("remote".equals(mode));
+        etAiApiUrl.setText(sp().getString("ai_api_url", ""));
+        etAiApiKey.setText(sp().getString("ai_api_key", ""));
+        etAiModel.setText(sp().getString("ai_model", ""));
+
+        btnAiSave.setOnClickListener(v -> saveAiSettings());
+        btnAiTest.setOnClickListener(v -> testAiConnection());
+
+        if (IS_EN) {
+            cbAiEnabled.setText("Enable AI interpretation");
+            rbAiLocal.setText("Local model");
+            rbAiRemote.setText("Remote API");
+            etAiApiUrl.setHint("API base URL, e.g. https://api.openai.com/v1");
+            etAiApiKey.setHint("API Key");
+            etAiModel.setHint("Model name");
+            btnAiTest.setText("Test");
+            btnAiSave.setText("Save");
+        }
+    }
+
+    private void selectTab(int tab) {
+        selectedTab = tab;
+        mainScroll.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        aiConfigScroll.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        tvTabMain.setTextColor(tab == 0 ? 0xFFFFFFFF : 0x88FFFFFF);
+        tvTabMain.setTypeface(null, tab == 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        tvTabAiConfig.setTextColor(tab == 1 ? 0xFFFFFFFF : 0x88FFFFFF);
+        tvTabAiConfig.setTypeface(null, tab == 1 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    }
+
+    private void saveAiSettings() {
+        sp().edit()
+                .putBoolean("ai_enabled", cbAiEnabled.isChecked())
+                .putString("ai_mode", rbAiRemote.isChecked() ? "remote" : "local")
+                .putString("ai_api_url", etAiApiUrl.getText().toString().trim())
+                .putString("ai_api_key", etAiApiKey.getText().toString().trim())
+                .putString("ai_model", etAiModel.getText().toString().trim())
+                .apply();
+        updateAiModelLabel();
+        tvAiConfigStatus.setText(t("已保存", "Saved"));
+    }
+
+    private void testAiConnection() {
+        String url = etAiApiUrl.getText().toString().trim();
+        String key = etAiApiKey.getText().toString().trim();
+        String model = etAiModel.getText().toString().trim();
+        if (url.isEmpty() || model.isEmpty()) {
+            tvAiConfigStatus.setText(t("请填写 API 地址和模型名称", "Please enter API URL and model"));
+            return;
+        }
+        tvAiConfigStatus.setText(t("正在测试连接…", "Testing connection…"));
+        try {
+            JSONArray messages = new JSONArray();
+            messages.put(new JSONObject().put("role", "system").put("content", "You are a helpful assistant."));
+            messages.put(new JSONObject().put("role", "user").put("content", "Hi"));
+            OpenAiClient.chatCompletion(url, key, model, messages, 5, 0.7f, new OpenAiClient.Callback() {
+                @Override
+                public void onResult(String text) {
+                    tvAiConfigStatus.setText(t("连接成功：", "Connected: ") + text.trim());
+                }
+
+                @Override
+                public void onError(String error) {
+                    tvAiConfigStatus.setText(t("连接失败：", "Failed: ") + error);
+                }
+            });
+        } catch (Exception e) {
+            tvAiConfigStatus.setText(t("连接失败：", "Failed: ") + e.getMessage());
+        }
+    }
+
+    private void updateAiModelLabel() {
+        if (isRemoteMode()) {
+            String model = getApiModel();
+            tvAiModel.setText(t("外接 API：", "Remote API: ") + (model.isEmpty() ? t("未配置", "Not configured") : model));
+        } else {
+            tvAiModel.setText(t("本地 AI 模型：", "Local AI: ") + BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
+        }
+    }
+
+    private JSONArray buildRemoteMessages(String system, String user) {
+        JSONArray messages = new JSONArray();
+        try {
+            messages.put(new JSONObject().put("role", "system").put("content", system));
+            messages.put(new JSONObject().put("role", "user").put("content", user));
+        } catch (Exception ignored) {
+        }
+        return messages;
     }
 
     private void applyChatOpen() {

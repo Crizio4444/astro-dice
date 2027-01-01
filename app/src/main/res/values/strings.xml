@@ -31,4 +31,16 @@
     <string name="text_23">清空</string>
     <string name="text_24">导出收藏</string>
     <string name="text_25">开源 ✦</string>
+    <string name="tab_main">✦ 占星</string>
+    <string name="tab_ai_config">AI 配置</string>
+    <string name="ai_config_title">AI 配置</string>
+    <string name="ai_enable_label">启用 AI 解读</string>
+    <string name="ai_mode_local">本地模型</string>
+    <string name="ai_mode_remote">外接 API</string>
+    <string name="ai_api_url_hint">API 地址，如 https://api.openai.com/v1</string>
+    <string name="ai_api_key_hint">API Key</string>
+    <string name="ai_model_hint">模型名称</string>
+    <string name="btn_test_connection">测试连接</string>
+    <string name="btn_save">保存</string>
+    <string name="ai_config_status">状态</string>
 </resources>
