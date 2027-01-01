@@ -1,28 +1,71 @@
-# 占星骰子
+# 占星骰子 / AstroDice
 
-一个占星骰子软件，有我的理解。欢迎 fork！本功法只适用于个人：）我们都是大自然的学生，我的占星理解就是大海。
+一个完全离线的占星骰子安卓 App：掷出三颗骰子（行星 · 星座 · 宫位），按本地规则生成解读，并可选择在本地运行小模型生成 AI 综合段。
 
-一个安卓 App：掷出三颗骰子（行星 · 星座 · 宫位），并按规则文件自动生成解读。
-解读内容全部来自 `app/src/main/assets/rules.json`，**想换成你自己的解读方法，改这一个文件就行，不用动代码**。
+- 中文版包名：`com.astrodice.app`
+- 英文版包名：`com.astrodice.app.en`
+
+> 解读内容全部来自 `app/src/main/assets/rules.json`，想换成你自己的解读方法，改这一个文件就行，不用动代码。英文版对应 `app-en/src/main/assets/rules_en.json`（当前是中文拷贝，需要自行翻译）。
 
 ## 一、怎么打包成 APK
 
-### 方式一：Android Studio（推荐，全程图形界面）
-1. 安装 [Android Studio](https://developer.android.com/studio)（任意近年版本）
-2. 打开本项目文件夹，等待右下角 Sync（首次会自动下载 Gradle 和依赖，需要联网）
+### 方式一：Android Studio（推荐）
+
+1. 安装 [Android Studio](https://developer.android.com/studio)（近年版本即可）
+2. 打开本项目文件夹，等待 Sync（首次会自动下载 Gradle 和依赖，需要联网）
 3. 菜单 **Build → Build App Bundle(s) / APK(s) → Build APK(s)**
-4. 完成后点 **locate**，得到 `app-debug.apk`，传到手机安装即可
-   （手机需允许“安装未知来源应用”）
+4. 完成后点 **locate**，得到 APK，传到手机安装即可（手机需允许“安装未知来源应用”）
 
 ### 方式二：命令行
+
 ```bash
-./gradlew assembleDebug
-# APK 在 app/build/outputs/apk/debug/app-debug.apk
+# 中文版
+./gradlew :app:assembleDebug
+# APK 在 app/build/outputs/apk/debug/AstroDice-zh-debug-v1.1.apk
+
+# 英文版
+./gradlew :app-en:assembleDebug
+# APK 在 app-en/build/outputs/apk/debug/AstroDice-en-debug-v1.1.apk
 ```
 
-## 二、怎么换成「你的解读方法」
+> 构建需要 JDK 17、Android SDK（compileSdk 35、buildTools 34.0.0）和 8 GB 以上 Gradle 堆内存。首次构建会下载依赖并编译 llama.cpp JNI，请保持联网。
 
-打开 `app/src/main/assets/rules.json`，所有字段说明如下：
+## 二、模型文件（不入 Git，需自行放置）
+
+App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里。模型文件较大，已用 `.gitignore` 排除，不会进入仓库。
+
+### 中文版
+
+- 模型：`Qwen3-1.7B-Q4_K_M.gguf`
+- 目标路径：`app/src/main/assets/models/qwen3-1.7b-instruct-q4_k_m.gguf`
+- 大小：约 1.1 GB
+- 下载来源（ModelScope）：[unsloth/Qwen3-1.7B-GGUF](https://www.modelscope.cn/models/unsloth/Qwen3-1.7B-GGUF)
+
+### 英文版
+
+- 模型：`Phi-4-mini-instruct-Q4_K_M.gguf`
+- 目标路径：`app-en/src/main/assets/models/phi-4-mini-3.8b-instruct-q4_k_m.gguf`
+- 大小：约 2.4 GB
+- 下载来源（ModelScope）：[bartowski/microsoft_Phi-4-mini-instruct-GGUF](https://www.modelscope.cn/models/bartowski/microsoft_Phi-4-mini-instruct-GGUF)
+
+> 由于 Android 单个资源文件不能超过 2 GB，英文版模型需要切成 ≤1 GB 的分片再打包：
+> ```bash
+> cd app-en/src/main/assets/models
+> split -b 1073741824 -d -a 1 phi-4-mini-3.8b-instruct-q4_k_m.gguf phi-4-mini-3.8b-instruct-q4_k_m.gguf.part
+> rm phi-4-mini-3.8b-instruct-q4_k_m.gguf
+> ```
+> 运行时会自动把 `*.part0`、`*.part1`、`*.part2` 合并到手机内部存储。
+
+## 三、AI 设置
+
+- 界面下方「AI 设置」卡片只有一个开关：**启用 AI 解读**。
+- 开启后，掷骰会自动加载本地模型并生成 AI 综合段；关闭则只显示本地规则综合。
+- 首次启用需要等待模型从 assets 复制/合并到手机内部存储（约 1~3 分钟，视模型大小而定）。
+- 完全离线，不再需要 API Key、API 地址或网络权限。
+
+## 四、怎么换成「你的解读方法」
+
+打开 `app/src/main/assets/rules.json`（英文版为 `app-en/src/main/assets/rules_en.json`），所有字段说明如下：
 
 | 字段 | 作用 |
 |---|---|
@@ -46,7 +89,7 @@
 
 **解读体系（当前内置）：一条河**（已定稿，具体内容保密） ——
 行星 = 水性、星座 = 流法、宫位 = 归处，三相合成一条河的完整叙事；境数即事情所处的阶段。
-具体意象与断语不在文档中公开，全部保存在 `app/src/main/assets/rules.json`（App 运行时读取）。
+具体意象与断语不在文档中公开，全部保存在 `rules.json`（App 运行时读取）。
 
 **overrides 的键格式：** `行星|星座|宫位数字`，例如 `"月亮|巨蟹座|4宫"`。
 掷出这个组合时，用 override 文本替代默认综合句。三颗骰子共 12×12×12 = **1728 种组合**，
@@ -56,24 +99,7 @@
 （缺条目、庙旺表星座名写错、overrides 键格式错等）；App 启动时也会自动校验，
 不合法会提示具体原因并回退到内置简版规则。
 
-## 二·五、AI 综合解读（Moonshot）
-
-掷骰后 App 会先把本地规则解读（骰面/关键词/庙旺/相位/规则综合）显示出来，
-随后调用 Moonshot（Kimi）API 生成 AI 综合段并自动替换；网络不可用或失败时保留本地规则综合。
-
-- **在 App 里改**：界面下方「AI 设置」卡片可直接修改 **API 地址 / API Key / 模型**，
-  点 **保存设置** 后生效（保存在本机，不需要重新打包）。
-- **测试 API**：点 **测试 API**，会先保存当前设置，然后依次验证
-  `GET {地址}/models`（key 与地址是否可用）和一次最小对话（模型是否可用），结果显示在按钮下方。
-- 首次安装的默认值来自打包时的 `local.properties`（git 已忽略）：
-  ```properties
-  moonshot.api.key=你的key
-  moonshot.model=kimi-k2.6   # 可换成账户可用的其他模型
-  ```
-- 未配置 key 时 App 只输出本地规则综合，不影响其他功能。
-- 请求参数：`thinking` 关闭（低延迟），`max_tokens` 400，超时 10s/25s。
-
-## 三、PicoClaw 插件
+## 五、PicoClaw 插件
 
 `astro-dice/` 是配套的 [PicoClaw](https://github.com/sipeed/picoclaw) 技能插件（目录名即技能名），同一套「流水十二境」规则：
 在 PicoClaw 里对 AI 助手说「掷占星骰子」（或让它运行 `node scripts/roll.js [问题]`）即可掷骰解读。
@@ -89,14 +115,20 @@ cp -r astro-dice/. /root/.picoclaw/workspace/skills/astro-dice/
 
 ```
 app/src/main/
-├── assets/rules.json                 ← 解读规则（改这里）
-├── java/com/astrodice/app/MainActivity.java
-└── res/                              ← 界面布局、颜色、图标
-astro-dice/                          ← PicoClaw 技能插件（目录名 = 技能名）
-├── SKILL.md                          ← 技能说明（触发与用法）
-├── scripts/roll_dice.sh              ← 入口包装脚本（调用同目录 roll.js）
-├── scripts/roll.js                   ← 掷骰+解读脚本（node）
-└── assets/rules.json                 ← 与 App 相同的规则（含保密的解读内容）
+├── assets/rules.json                   ← 中文版解读规则（改这里）
+├── assets/models/qwen3-1.7b-instruct-q4_k_m.gguf
+├── java/com/astrodice/app/             ← Java 源码（与 app-en 共享）
+└── res/                                ← 界面布局、颜色、图标
+app-en/src/main/
+├── assets/rules_en.json                ← 英文版规则（当前为中文拷贝，需翻译）
+├── assets/models/phi-4-mini-3.8b-instruct-q4_k_m.gguf.part*
+└── res/values-en/strings.xml           ← 英文界面字符串
+libllama/                               ← llama.cpp JNI 桥接模块
+astro-dice/                             ← PicoClaw 技能插件（目录名 = 技能名）
+├── SKILL.md
+├── scripts/roll_dice.sh
+├── scripts/roll.js
+└── assets/rules.json
 ```
 
 ---
