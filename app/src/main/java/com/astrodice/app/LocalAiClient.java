@@ -22,8 +22,9 @@ public class LocalAiClient {
 
     private static final String MODEL_FILE = BuildConfig.DEFAULT_MODEL;
     private static final String MODEL_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
-    private static final int MAX_TOKENS = 400;
+    private static final int MAX_TOKENS = 256;
     private static final float TEMPERATURE = 0.7f;
+    private static final String[] STOP_SEQUENCES = {"<|im_end|>", "<|end|>"};
 
     private final Context context;
     private final Handler handler;
@@ -101,7 +102,7 @@ public class LocalAiClient {
         }
         executor.execute(() -> {
             try {
-                String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, null, progress);
+                String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, STOP_SEQUENCES, progress);
                 final String trimmed = result == null ? "" : result.trim();
                 handler.post(() -> callback.onResult(trimmed));
             } catch (Exception e) {

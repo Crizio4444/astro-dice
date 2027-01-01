@@ -55,12 +55,27 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         jstring jprompt,
         jint maxTokens,
         jfloat temperature,
-        jstring /*jstopSequences*/,
+        jobjectArray jstopSequences,
         jobject callback) {
     const char* prompt_cstr = env->GetStringUTFChars(jprompt, nullptr);
     if (prompt_cstr == nullptr) return env->NewStringUTF("");
     std::string prompt(prompt_cstr);
     env->ReleaseStringUTFChars(jprompt, prompt_cstr);
+
+    std::vector<std::string> stop_seqs;
+    if (jstopSequences != nullptr) {
+        jsize stop_count = env->GetArrayLength(jstopSequences);
+        for (jsize i = 0; i < stop_count; ++i) {
+            jstring jstop = (jstring) env->GetObjectArrayElement(jstopSequences, i);
+            if (jstop == nullptr) continue;
+            const char* stop_cstr = env->GetStringUTFChars(jstop, nullptr);
+            if (stop_cstr != nullptr) {
+                stop_seqs.emplace_back(stop_cstr);
+                env->ReleaseStringUTFChars(jstop, stop_cstr);
+            }
+            env->DeleteLocalRef(jstop);
+        }
+    }
 
     std::lock_guard<std::mutex> lock(g_mutex);
 
@@ -141,6 +156,21 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         int n = llama_token_to_piece(vocab, new_token_id, piece, sizeof(piece), 0, true);
         if (n > 0) {
             result.append(piece, n);
+        }
+
+        // Check stop sequences
+        bool stopped = false;
+        for (const auto& stop : stop_seqs) {
+            if (stop.empty()) continue;
+            if (result.size() >= stop.size() &&
+                result.compare(result.size() - stop.size(), stop.size(), stop) == 0) {
+                result.resize(result.size() - stop.size());
+                stopped = true;
+                break;
+            }
+        }
+        if (stopped) {
+            break;
         }
 
         llama_batch batch = llama_batch_init(1, 0, 1);

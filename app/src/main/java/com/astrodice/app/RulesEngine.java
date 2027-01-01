@@ -206,23 +206,20 @@ public class RulesEngine {
         if (p == null || s == null || h == null) {
             throw new Exception("rules.json 缺少骰面条目：" + planet + "/" + sign + "/第" + houseNum + "宫");
         }
+        String water = p.optString("water", "");
+        if (water.isEmpty()) water = p.optString("core", "");
         StringBuilder sb = new StringBuilder();
         if (!question.isEmpty()) sb.append("问：").append(question).append('\n');
-        sb.append("【骰面】").append(planet).append(" · ").append(sign).append(" · 第").append(houseNum).append("宫\n");
-        sb.append("【关键词】").append(p.optString("kw", "")).append(" · ")
+        sb.append("骰面：").append(planet).append(" · ").append(sign).append(" · 第").append(houseNum).append("宫\n");
+        sb.append("三关键词：").append(p.optString("kw", "")).append(" · ")
                 .append(s.optString("kw", "")).append(" · ").append(h.optString("kw", "")).append('\n');
-        sb.append("【水性】").append(planet).append("——");
-        String water = p.optString("water", "");
-        sb.append(water.isEmpty() ? p.optString("core", "") : water).append('\n');
-        sb.append("【流法】").append(sign).append("（").append(s.optString("element", ""))
-                .append("·").append(s.optString("mode", "")).append("），流水")
-                .append(s.optString("phase", "")).append("：").append(s.optString("style", "")).append('\n');
-        sb.append("【归处】").append(h.optString("name", "")).append("，流水")
-                .append(h.optString("phase", "")).append("：").append(h.optString("domain", "")).append('\n');
-        sb.append("【宫主星】").append(h.optString("ruler", "")).append('\n');
-        sb.append("【行星落座关键词】").append(planetSignKeyword(planet, sign)).append('\n');
-        sb.append("【行星落宫关键词】").append(planetHouseKeyword(planet, houseNum)).append('\n');
-        sb.append("【星座宫位关键词】").append(signHouseKeyword(sign, houseNum));
+        sb.append("水性：").append(planet).append("——").append(water).append("；")
+                .append("流法：").append(sign).append("（").append(s.optString("element", ""))
+                .append("·").append(s.optString("mode", "")).append("·流水")
+                .append(s.optString("phase", "")).append("）").append('\n');
+        sb.append("归处：").append(h.optString("name", "")).append("（").append(h.optString("domain", ""))
+                .append("·流水").append(h.optString("phase", "")).append("），宫主星：")
+                .append(h.optString("ruler", ""));
         return sb.toString();
     }
 

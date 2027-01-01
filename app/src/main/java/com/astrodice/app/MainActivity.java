@@ -315,7 +315,8 @@ public class MainActivity extends Activity {
             @Override
             public void onResult(String text) {
                 tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
-                localAiClient.generate(systemPrompt() + "\n\n" + userPrompt, new LocalAiClient.Callback() {
+                String prompt = buildChatPrompt(systemPrompt(), userPrompt);
+                localAiClient.generate(prompt, new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {
                         tvAiStatus.setText(t("本地模型调用成功", "Local model call succeeded"));
@@ -348,12 +349,25 @@ public class MainActivity extends Activity {
             return "You are an astrological dice interpreter in the AstroDice system. "
                     + "Three dice: Planet = core energy, Sign = flavor/modulation, House = life domain. "
                     + "Weave the three symbols into one flowing river-like narrative. "
-                    + "Tone: concise, oracular. End with one Do / one Don't. Reply in English.";
+                    + "Output only the interpretation: 2-3 concise sentences (~60 words). "
+                    + "End with one Do and one Don't. Do not explain the rules, apologize, or repeat the dice info. "
+                    + "Reply in English.";
         }
         return "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
-                + "请结合用户提供的行星落座、行星落宫、星座宫位关键词与宫主星信息，"
-                + "把三颗骰子的意象融成一条河的叙事，语气简净如断语，"
-                + "结尾给出一句宜/忌建议，只输出解读正文。请用中文回复。";
+                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段解读正文（50-80 字）。"
+                + "先一句话概括，再一句细节，最后一句宜/忌建议。"
+                + "不要解释规则、不要道歉、不要重复骰面信息。请用中文回复。";
+    }
+
+    private String buildChatPrompt(String system, String user) {
+        if (IS_EN) {
+            return "<|system|>\n" + system + "<|end|>\n"
+                    + "<|user|>\n" + user + "<|end|>\n"
+                    + "<|assistant|>\n";
+        }
+        return "<|im_start|>system\n" + system + "<|im_end|>\n"
+                + "<|im_start|>user\n" + user + "<|im_end|>\n"
+                + "<|im_start|>assistant\n";
     }
 
     private void handleAiResult(long seq, String historyId, String result) {
@@ -417,13 +431,14 @@ public class MainActivity extends Activity {
         }
         chatTitle.setText(t("AI 对话", "AI Chat"));
         String title = formatTitle(currentPlanet, currentSign, currentHouse);
-        String systemContent;
+        String diceContext;
         try {
-            systemContent = rulesEngine.buildAiPrompt(currentPlanet, currentSign, currentHouse, currentQuestion);
+            diceContext = rulesEngine.buildAiPrompt(currentPlanet, currentSign, currentHouse, currentQuestion);
         } catch (Exception e) {
             toast(t("构建对话上下文失败：", "Failed to build chat context: ") + e.getMessage());
             return;
         }
+        String systemContent = systemPrompt() + "\n\n" + diceContext;
         chatStore.ensureSystemContext(currentHistoryId, title, systemContent);
         chatMessages.removeAllViews();
 

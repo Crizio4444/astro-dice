@@ -10,7 +10,7 @@ public class LlamaBridge {
     }
 
     public static native boolean nativeLoadModel(String modelPath);
-    public static native String nativeGenerate(String prompt, int maxTokens, float temperature, String stopSequences, ProgressCallback callback);
+    public static native String nativeGenerate(String prompt, int maxTokens, float temperature, String[] stopSequences, ProgressCallback callback);
     public static native void nativeStop();
     public static native void nativeUnload();
 }
