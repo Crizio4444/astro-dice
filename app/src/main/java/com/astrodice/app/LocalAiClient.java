@@ -17,13 +17,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LocalAiClient {
 
     private static final String MODEL_FILE = BuildConfig.DEFAULT_MODEL;
     private static final String MODEL_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
-    private static final int MAX_TOKENS = 128;
-    private static final float TEMPERATURE = 0.7f;
+    private static final int MAX_TOKENS = 64;
+    private static final float TEMPERATURE = 0.5f;
+    private static final long GENERATE_TIMEOUT_MS = 45000;
     private static final String[] STOP_SEQUENCES = {
             "<|im_end|>", "<|end|>", "<|im_start|>", "<|think|>", "<|/think|>",
             "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>"
@@ -109,16 +112,32 @@ public class LocalAiClient {
             });
             return;
         }
+        if (mainProgress != null) {
+            handler.post(() -> mainProgress.onProgress(0));
+        }
+        final AtomicBoolean finished = new AtomicBoolean(false);
         executor.execute(() -> {
             try {
                 String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, STOP_SEQUENCES, mainProgress);
+                if (finished.getAndSet(true)) return;
                 final String trimmed = result == null ? "" : result.trim();
                 handler.post(() -> callback.onResult(trimmed));
             } catch (Exception e) {
+                if (finished.getAndSet(true)) return;
                 final String err = e.getMessage() == null ? "本地生成失败" : e.getMessage();
                 handler.post(() -> callback.onError(err));
             }
         });
+        new Thread(() -> {
+            try {
+                Thread.sleep(GENERATE_TIMEOUT_MS);
+            } catch (InterruptedException ignored) {
+            }
+            if (!finished.getAndSet(true)) {
+                LlamaBridge.nativeStop();
+                handler.post(() -> callback.onError("本地模型生成超时"));
+            }
+        }).start();
     }
 
     public void stop() {

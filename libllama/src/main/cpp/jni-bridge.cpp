@@ -15,7 +15,7 @@
 
 struct LlamaSession {
     llama_model* model = nullptr;
-    int n_batch = 512;
+    int n_batch = 256;
     int n_ctx = 512;
     bool stop = false;
 };
