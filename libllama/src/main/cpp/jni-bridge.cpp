@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include <thread>
 #include <android/log.h>
 
 #include "llama.h"
@@ -14,7 +15,7 @@
 struct LlamaSession {
     llama_model* model = nullptr;
     int n_batch = 512;
-    int n_ctx = 2048;
+    int n_ctx = 1024;
     bool stop = false;
 };
 
@@ -35,6 +36,7 @@ Java_com_astrodice_app_LlamaBridge_nativeLoadModel(JNIEnv* env, jclass /*clazz*/
 
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = 0;
+    mparams.use_mmap = true;
 
     g_session.model = llama_model_load_from_file(path, mparams);
     env->ReleaseStringUTFChars(jpath, path);
@@ -85,10 +87,15 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
 
     const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
 
+    int n_threads = (int)std::thread::hardware_concurrency();
+    if (n_threads < 1) n_threads = 4;
+
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = g_session.n_ctx;
     cparams.n_batch = g_session.n_batch;
     cparams.n_ubatch = g_session.n_batch;
+    cparams.n_threads = n_threads;
+    cparams.n_threads_batch = n_threads;
 
     llama_context* ctx = llama_init_from_model(g_session.model, cparams);
     if (ctx == nullptr) {
