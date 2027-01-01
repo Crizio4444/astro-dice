@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AstroDice</string>
-    <string name="enable_ai">Enable AI Interpretation</string>
     <string name="text_1">占星骰子 ✦</string>
     <string name="text_2">Focus on your question, roll the three dice</string>
     <string name="text_3">Your question (optional)</string>

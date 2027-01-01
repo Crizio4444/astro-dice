@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">✨✨</string>
-    <string name="enable_ai">启用 AI 解读</string>
     <string name="text_1">占星骰子 ✦</string>
     <string name="text_2">默念心中的问题，掷出三颗骰子</string>
     <string name="text_3">想问的问题（可选）</string>

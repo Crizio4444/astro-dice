@@ -22,7 +22,6 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.webkit.JavascriptInterface;
@@ -50,8 +49,6 @@ public class MainActivity extends Activity {
     private static final String[] HOUSE_GLYPHS = {"Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ", "Ⅺ", "Ⅻ"};
 
     private static final String PREFS = "astro_dice_prefs";
-    private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
-    private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
     private static final String KEY_CHAT_OPEN = "chat_open";
     private static final int REQUEST_CREATE_DOC = 100;
@@ -78,9 +75,6 @@ public class MainActivity extends Activity {
     private ScrollView mainScroll;
     private EditText etQuestion;
     private Button btnRoll;
-    private Switch switchAiEnabled;
-    private LinearLayout aiSettingsBody;
-    private TextView aiSettingsArrow;
     private TextView tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnChatSend;
     private TextView tvAstrologerStatus, chatTitle;
@@ -99,7 +93,6 @@ public class MainActivity extends Activity {
 
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
-    private boolean settingsOpen;
     private boolean showFavoritesOnly;
     private boolean rolling = false;
     private long rollSeq;
@@ -144,9 +137,6 @@ public class MainActivity extends Activity {
         mainScroll = findViewById(R.id.main_scroll);
         etQuestion = findViewById(R.id.et_question);
         btnRoll = findViewById(R.id.btn_roll);
-        switchAiEnabled = findViewById(R.id.switch_ai_enabled);
-        aiSettingsBody = findViewById(R.id.ai_settings_body);
-        aiSettingsArrow = findViewById(R.id.ai_settings_arrow);
         tvHistoryAll = findViewById(R.id.tv_history_all);
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
@@ -178,10 +168,6 @@ public class MainActivity extends Activity {
 
         btnRoll.setOnClickListener(v -> roll());
         btnAiRetry.setOnClickListener(v -> retryAi());
-        switchAiEnabled.setChecked(aiEnabled());
-        switchAiEnabled.setOnCheckedChangeListener((btn, checked) -> {
-            sp().edit().putBoolean(KEY_AI_ENABLED, checked).apply();
-        });
         btnClearHistory.setOnClickListener(v -> clearHistory());
         btnExportFavorites.setOnClickListener(v -> exportFavorites());
         btnChatSend.setOnClickListener(v -> sendChatInput());
@@ -194,13 +180,6 @@ public class MainActivity extends Activity {
         findViewById(R.id.astrologer_header).setOnClickListener(v -> {
             astrologerOpen = !astrologerOpen;
             applyAstrologerOpen();
-        });
-        settingsOpen = sp().getBoolean(KEY_SETTINGS_OPEN, false);
-        applySettingsOpen();
-        findViewById(R.id.ai_settings_header).setOnClickListener(v -> {
-            settingsOpen = !settingsOpen;
-            sp().edit().putBoolean(KEY_SETTINGS_OPEN, settingsOpen).apply();
-            applySettingsOpen();
         });
         chatOpen = sp().getBoolean(KEY_CHAT_OPEN, true);
         chatHeader.setOnClickListener(v -> {
@@ -530,12 +509,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean aiEnabled() {
-        return sp().getBoolean(KEY_AI_ENABLED, false);
-    }
-
-    private void applySettingsOpen() {
-        aiSettingsBody.setVisibility(settingsOpen ? View.VISIBLE : View.GONE);
-        aiSettingsArrow.setText(settingsOpen ? "▾" : "▸");
+        return true;
     }
 
     private void applyChatOpen() {
