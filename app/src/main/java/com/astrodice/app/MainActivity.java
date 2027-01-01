@@ -464,7 +464,7 @@ public class MainActivity extends Activity {
         sendChatMessage(title);
     }
 
-    private void addChatMessageView(String role, String content) {
+    private TextView addChatMessageView(String role, String content) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(6), 0, dp(6));
@@ -487,14 +487,17 @@ public class MainActivity extends Activity {
         bubble.setLayoutParams(lp);
         row.addView(bubble);
         chatMessages.addView(row);
+        return bubble;
     }
 
     private void sendChatMessage(String title) {
         final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
+        final TextView pendingBubble = addChatMessageView("assistant", t("正在生成…", "Generating..."));
+        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
-                addChatMessageView("assistant", text);
+                pendingBubble.setText(text);
                 chatStore.addMessage(currentHistoryId, title, "assistant", text);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
@@ -503,7 +506,7 @@ public class MainActivity extends Activity {
             @Override
             public void onError(String error) {
                 String err = IS_EN ? "(AI reply failed: " + error + ")" : "（AI 回复失败：" + error + "）";
-                addChatMessageView("assistant", err);
+                pendingBubble.setText(err);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
                 renderHistory();
             }
@@ -581,9 +584,10 @@ public class MainActivity extends Activity {
 
                 TextView tv = new TextView(this);
                 String q = it.optString("question");
-                String line = it.optString("time") + "   " + it.optString("title");
+                String title = formatTitle(it.optString("planet"), it.optString("sign"), it.optString("house"));
+                String line = it.optString("time") + "   " + title;
                 if (!it.optString("ai").isEmpty()) line += "   ✦AI";
-                if (!q.isEmpty()) line += "\n问：" + q;
+                if (!q.isEmpty()) line += "\n" + t("问：", "Q: ") + q;
                 tv.setText(line);
                 tv.setTextColor(0xDDFFFFFF);
                 tv.setTextSize(13);
@@ -641,8 +645,7 @@ public class MainActivity extends Activity {
         String sign = it.optString("sign");
         String houseNum = it.optString("house");
         String question = it.optString("question");
-        String title = it.optString("title");
-        if (title.isEmpty()) title = formatTitle(planet, sign, houseNum);
+        String title = formatTitle(planet, sign, houseNum);
         if (planet.isEmpty() || sign.isEmpty() || houseNum.isEmpty()) {
             tvResultTitle.setText(title);
             tvResultBody.setText(t("该记录缺少骰子明细，无法还原解读。", "This record is missing dice details and cannot be restored."));

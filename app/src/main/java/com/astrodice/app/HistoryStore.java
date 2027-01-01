@@ -41,7 +41,6 @@ public class HistoryStore {
             String id = UUID.randomUUID().toString();
             item.put("id", id);
             item.put("time", timeFmt.format(new Date()));
-            item.put("title", planet + " · " + sign + " · 第" + houseNum + "宫");
             item.put("question", question);
             item.put("planet", planet);
             item.put("sign", sign);
