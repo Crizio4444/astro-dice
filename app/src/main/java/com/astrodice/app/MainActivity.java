@@ -1059,26 +1059,25 @@ public class MainActivity extends Activity {
         tvDeviceInfo.setText(t("正在探测…", "Profiling…"));
         new Thread(() -> {
             DeviceProfiler.Profile p = DeviceProfiler.profile(MainActivity.this);
-            StringBuilder sb = new StringBuilder();
-            sb.append(t("总内存：", "Total RAM: ")).append(DeviceProfiler.formatSize(p.totalRamBytes)).append("\n");
-            sb.append(t("可用内存：", "Available RAM: ")).append(DeviceProfiler.formatSize(p.availRamBytes)).append("\n");
-            sb.append(t("CPU 核心：", "CPU cores: ")).append(p.cpuCores).append("\n");
-            sb.append(t("CPU 最高频：", "Max CPU freq: ")).append(p.maxFreqKhz / 1000).append(" MHz\n");
-            sb.append(t("ABI：", "ABI: ")).append(p.abi).append("\n");
-            sb.append(t("性能等级：", "Performance tier: ")).append(p.tier);
-            final String info = sb.toString();
+            final String info = formatDeviceInfo(p);
             handler.post(() -> tvDeviceInfo.setText(info));
         }).start();
     }
 
     private void searchModels() {
+        tvSearchStatus.setText(t("正在获取设备信息…", "Profiling device…"));
+        final DeviceProfiler.Profile profile = DeviceProfiler.profile(this);
+        handler.post(() -> tvDeviceInfo.setText(formatDeviceInfo(profile)));
+
         String manual = etSearchKeywords.getText().toString().trim();
+        final java.util.List<String> base = buildDefaultKeywords(profile);
         if (!manual.isEmpty()) {
-            doSearch(java.util.Collections.singletonList(manual));
+            base.add(0, manual);
+            doSearch(base);
             return;
         }
-        tvSearchStatus.setText(t("正在用本地模型生成搜索关键词…", "Generating search keywords with local model…"));
-        final DeviceProfiler.Profile profile = DeviceProfiler.profile(this);
+
+        tvSearchStatus.setText(t("正在用本地模型补充搜索关键词…", "Asking local model for extra keywords…"));
         localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
@@ -1086,60 +1085,121 @@ public class MainActivity extends Activity {
                         ? "You are a GGUF model selector for Android. Device: total RAM " + DeviceProfiler.formatSize(profile.totalRamBytes)
                             + ", " + profile.cpuCores + " cores, max " + (profile.maxFreqKhz / 1000) + " MHz, ABI " + profile.abi
                             + ", tier " + profile.tier
-                            + ". Suggest 2-3 HuggingFace search keywords for GGUF chat/instruct models that fit this device. Output only one keyword per line, no explanation."
+                            + ". Suggest 1-2 extra HuggingFace search keywords for GGUF chat/instruct models that fit this device. A keyword looks like 'llama-3.2-1b-instruct q4_k_m'. Output only one keyword per line, no device name, no sentences, no explanation."
                         : "你是安卓 GGUF 模型导购助手。设备：总内存 " + DeviceProfiler.formatSize(profile.totalRamBytes)
                             + "，" + profile.cpuCores + " 核，最高频 " + (profile.maxFreqKhz / 1000) + " MHz，ABI " + profile.abi
                             + "，性能等级 " + profile.tier
-                            + "。请推荐 2-3 个适合该设备运行的 HuggingFace GGUF 聊天/指令模型的搜索关键词。每行只输出一个关键词，不要解释。";
+                            + "。请再推荐 1-2 个适合该设备运行的 HuggingFace GGUF 聊天/指令模型的搜索关键词。关键词格式如 'qwen2.5-1.5b-instruct q4_k_m'。每行只输出一个关键词，不要输出设备名称、句子或解释。";
                 localAiClient.generate(prompt, new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String text) {
-                        java.util.List<String> keywords = parseKeywordLines(text);
-                        if (keywords.isEmpty()) keywords = defaultKeywords();
-                        doSearch(keywords);
+                        java.util.List<String> extra = parseKeywordLines(text);
+                        java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(base);
+                        merged.addAll(extra);
+                        doSearch(new java.util.ArrayList<>(merged));
                     }
                     @Override
                     public void onError(String error) {
-                        doSearch(defaultKeywords());
+                        doSearch(base);
                     }
                 }, null);
             }
             @Override
             public void onError(String error) {
-                doSearch(defaultKeywords());
+                doSearch(base);
             }
         });
     }
 
-    private java.util.List<String> defaultKeywords() {
+    private String formatDeviceInfo(DeviceProfiler.Profile p) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(t("总内存：", "Total RAM: ")).append(DeviceProfiler.formatSize(p.totalRamBytes)).append("\n");
+        sb.append(t("可用内存：", "Available RAM: ")).append(DeviceProfiler.formatSize(p.availRamBytes)).append("\n");
+        sb.append(t("CPU 核心：", "CPU cores: ")).append(p.cpuCores).append("\n");
+        sb.append(t("CPU 最高频：", "Max CPU freq: ")).append(p.maxFreqKhz / 1000).append(" MHz\n");
+        sb.append(t("ABI：", "ABI: ")).append(p.abi).append("\n");
+        sb.append(t("性能等级：", "Performance tier: ")).append(p.tier);
+        return sb.toString();
+    }
+
+    private java.util.List<String> buildDefaultKeywords(DeviceProfiler.Profile profile) {
         java.util.List<String> list = new java.util.ArrayList<>();
+        long totalGb = profile.totalRamBytes / (1024L * 1024L * 1024L);
+        boolean high = totalGb >= 8 || "HIGH".equals(profile.tier);
         if (IS_EN) {
-            list.add("llama-3.2-1b-instruct gguf");
-            list.add("llama-3.2-3b-instruct q4_k_m");
+            if (high) {
+                list.add("llama-3.2-3b-instruct q4_k_m gguf");
+                list.add("llama-3.2-1b-instruct q4_k_m gguf");
+            } else {
+                list.add("llama-3.2-1b-instruct q4_k_m gguf");
+            }
+            list.add("llama-3.2-1b-instruct iq3_m gguf");
         } else {
+            if (high) {
+                list.add("qwen2.5-3b-instruct q4_k_m gguf");
+                list.add("qwen2.5-1.5b-instruct q4_k_m gguf");
+            } else {
+                list.add("qwen2.5-1.5b-instruct q4_k_m gguf");
+            }
             list.add("qwen2.5-0.5b-instruct gguf");
-            list.add("qwen2.5-1.5b-instruct q4_k_m");
         }
         return list;
+    }
+
+    private java.util.List<String> defaultKeywords() {
+        return buildDefaultKeywords(DeviceProfiler.profile(this));
+    }
+
+    private java.util.List<String> sanitizeKeywords(java.util.List<String> raw) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String s : raw) {
+            if (s == null) continue;
+            String kw = s.trim().replaceAll("[^a-zA-Z0-9._\\-\\s]", " ").replaceAll("\\s+", " ").trim();
+            if (kw.length() < 3 || kw.length() > 60) continue;
+            if (kw.matches("^[0-9\\s]+$")) continue;
+            if (containsChinese(kw)) continue;
+            set.add(kw);
+        }
+        return new java.util.ArrayList<>(set);
+    }
+
+    private boolean containsChinese(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.UnicodeBlock.of(s.charAt(i)) == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS) return true;
+        }
+        return false;
     }
 
     private java.util.List<String> parseKeywordLines(String text) {
-        java.util.List<String> list = new java.util.ArrayList<>();
-        if (text == null) return list;
+        return sanitizeKeywordLines(text == null ? "" : text);
+    }
+
+    private java.util.List<String> sanitizeKeywordLines(String text) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        if (text == null) return new java.util.ArrayList<>(set);
         String[] lines = text.split("\n");
         for (String line : lines) {
-            String kw = line.trim().replaceAll("^[-\\d\\.\\*\\s]+", "").replaceAll("`", "").trim();
+            String kw = line.trim();
+            kw = kw.replaceAll("^[-\\d\\.\\*\\s`\"]+", "").replaceAll("[-\\s`\"]+$", "").trim();
             if (kw.isEmpty()) continue;
-            list.add(kw);
+            if (kw.contains("|") || kw.contains(":") || kw.contains("，") || kw.contains(",")) continue;
+            if (containsChinese(kw)) continue;
+            kw = kw.replaceAll("[^a-zA-Z0-9._\\-\\s]", " ").replaceAll("\\s+", " ").trim();
+            if (kw.length() < 3 || kw.length() > 60) continue;
+            if (kw.matches("^[0-9\\s]+$")) continue;
+            set.add(kw);
         }
-        return list;
+        return new java.util.ArrayList<>(set);
     }
 
     private void doSearch(java.util.List<String> keywords) {
-        String joined = TextUtils.join(", ", keywords);
+        java.util.List<String> clean = sanitizeKeywords(keywords);
+        if (clean.isEmpty()) clean = defaultKeywords();
+        String joined = TextUtils.join(", ", clean);
         tvSearchStatus.setText(t("正在搜索：", "Searching: ") + joined);
         llSearchResults.removeAllViews();
-        ModelHubSearch.search(keywords, new ModelHubSearch.Callback() {
+        ModelHubSearch.search(clean, new ModelHubSearch.Callback() {
             @Override
             public void onResult(java.util.List<ModelHubSearch.ModelInfo> models) {
                 renderSearchResults(models);
@@ -1156,7 +1216,8 @@ public class MainActivity extends Activity {
         llSearchResults.removeAllViews();
         if (models.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(t("未找到模型", "No models found"));
+            empty.setText(t("未找到模型，请检查网络或手动输入关键词（如 qwen2.5-1.5b-instruct q4_k_m）",
+                    "No models found. Check network or enter keywords manually (e.g. llama-3.2-1b-instruct q4_k_m)"));
             empty.setTextColor(0x88FFFFFF);
             empty.setTextSize(13);
             llSearchResults.addView(empty);
