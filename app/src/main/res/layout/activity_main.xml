@@ -11,7 +11,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="8dp">
+        android:padding="8dp"
+        android:fitsSystemWindows="true">
 
         <TextView
             android:id="@+id/tv_tab_main"
