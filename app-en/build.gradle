@@ -19,7 +19,7 @@ android {
         versionCode 2
         versionName "1.1"
         buildConfigField "String", "APP_LANGUAGE", "\"en\""
-        buildConfigField "String", "DEFAULT_MODEL", "\"llama-3.2-1b-instruct-q4_k_m.gguf\""
+        buildConfigField "String", "DEFAULT_MODEL", "\"llama-3.2-3b-instruct-q4_k_s.gguf\""
     }
 
     sourceSets {
