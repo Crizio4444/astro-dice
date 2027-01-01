@@ -52,5 +52,12 @@
     <string name="btn_load_model">加载当前模型</string>
     <string name="ai_local_log_title">本地模型日志</string>
     <string name="ai_local_log_empty">暂无日志</string>
+    <string name="btn_clear_log">清空</string>
+    <string name="ai_output_length_title">AI 输出长度</string>
+    <string name="ai_output_length_recommend">模型推荐：均衡</string>
+    <string name="ai_len_fast">快速 64</string>
+    <string name="ai_len_balanced">均衡 128</string>
+    <string name="ai_len_quality">质量 256</string>
+    <string name="ai_len_max">超长 512</string>
     <string name="ai_remote_title">外接 API</string>
 </resources>

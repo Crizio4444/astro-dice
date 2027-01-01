@@ -23,7 +23,7 @@ public class LocalAiClient {
 
     private static final String BUILT_IN_MODEL_ID = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
     private static final String BUILT_IN_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
-    private static final int MAX_TOKENS = 128;
+    private static final int DEFAULT_MAX_TOKENS = 128;
     private static final float TEMPERATURE = 0.7f;
     private static final long GENERATE_TIMEOUT_MS = 90000;
     private static final String[] STOP_SEQUENCES = {
@@ -102,22 +102,23 @@ public class LocalAiClient {
         });
     }
 
-    public void generate(final String prompt, final Callback callback) {
-        generate(prompt, callback, null);
+    public void generate(final String prompt, final int maxTokens, final Callback callback) {
+        generate(prompt, maxTokens, callback, null);
     }
 
-    public void generate(final String prompt, final Callback callback, final LlamaBridge.ProgressCallback progress) {
+    public void generate(final String prompt, final int maxTokens, final Callback callback, final LlamaBridge.ProgressCallback progress) {
         final LlamaBridge.ProgressCallback mainProgress = progress == null ? null : new LlamaBridge.ProgressCallback() {
             @Override
             public void onProgress(int percent) {
                 handler.post(() -> progress.onProgress(percent));
             }
         };
+        final int tokens = Math.max(16, Math.min(maxTokens, 2048));
         if (!modelLoaded) {
             ensureModel(new Callback() {
                 @Override
                 public void onResult(String text) {
-                    generate(prompt, callback, progress);
+                    generate(prompt, tokens, callback, progress);
                 }
 
                 @Override
@@ -133,7 +134,7 @@ public class LocalAiClient {
         final AtomicBoolean finished = new AtomicBoolean(false);
         executor.execute(() -> {
             try {
-                String result = LlamaBridge.nativeGenerate(prompt, MAX_TOKENS, TEMPERATURE, STOP_SEQUENCES, mainProgress);
+                String result = LlamaBridge.nativeGenerate(prompt, tokens, TEMPERATURE, STOP_SEQUENCES, mainProgress);
                 if (finished.getAndSet(true)) return;
                 final String trimmed = result == null ? "" : result.trim();
                 handler.post(() -> callback.onResult(trimmed));

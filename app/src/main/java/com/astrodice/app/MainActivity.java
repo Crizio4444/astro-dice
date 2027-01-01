@@ -100,14 +100,17 @@ public class MainActivity extends Activity {
     private TextView tvTabMain, tvTabAiConfig;
     private ScrollView aiConfigScroll;
     private CheckBox cbAiEnabled;
-    private RadioGroup rgAiMode;
+    private RadioGroup rgAiMode, rgAiOutputLength;
     private RadioButton rbAiLocal, rbAiRemote;
+    private RadioButton rbLenFast, rbLenBalanced, rbLenQuality, rbLenMax;
+    private TextView tvOutputLengthRecommend;
     private EditText etAiApiUrl, etAiApiKey, etAiModel;
     private Button btnAiTest, btnAiSave;
     private TextView tvAiConfigStatus;
     private LinearLayout aiLocalPanel, aiRemotePanel;
     private TextView tvLocalModelStatus, tvDeviceInfo, tvSearchStatus, tvLocalModelLog;
-    private Button btnGetDeviceInfo, btnSearchModels, btnLoadModel;
+    private ScrollView svLocalModelLog;
+    private Button btnGetDeviceInfo, btnSearchModels, btnLoadModel, btnClearModelLog;
     private LinearLayout llSearchResults, llInstalledModels;
     private int selectedTab = 0;
     private final StringBuilder localModelLog = new StringBuilder();
@@ -211,6 +214,12 @@ public class MainActivity extends Activity {
         rgAiMode = findViewById(R.id.rg_ai_mode);
         rbAiLocal = findViewById(R.id.rb_ai_local);
         rbAiRemote = findViewById(R.id.rb_ai_remote);
+        rgAiOutputLength = findViewById(R.id.rg_ai_output_length);
+        rbLenFast = findViewById(R.id.rb_len_fast);
+        rbLenBalanced = findViewById(R.id.rb_len_balanced);
+        rbLenQuality = findViewById(R.id.rb_len_quality);
+        rbLenMax = findViewById(R.id.rb_len_max);
+        tvOutputLengthRecommend = findViewById(R.id.tv_output_length_recommend);
         etAiApiUrl = findViewById(R.id.et_ai_api_url);
         etAiApiKey = findViewById(R.id.et_ai_api_key);
         etAiModel = findViewById(R.id.et_ai_model);
@@ -223,9 +232,11 @@ public class MainActivity extends Activity {
         tvDeviceInfo = findViewById(R.id.tv_device_info);
         tvSearchStatus = findViewById(R.id.tv_search_status);
         tvLocalModelLog = findViewById(R.id.tv_local_model_log);
+        svLocalModelLog = findViewById(R.id.sv_local_model_log);
         btnGetDeviceInfo = findViewById(R.id.btn_get_device_info);
         btnSearchModels = findViewById(R.id.btn_search_models);
         btnLoadModel = findViewById(R.id.btn_load_model);
+        btnClearModelLog = findViewById(R.id.btn_clear_model_log);
         llSearchResults = findViewById(R.id.ll_search_results);
         llInstalledModels = findViewById(R.id.ll_installed_models);
 
@@ -364,7 +375,7 @@ public class MainActivity extends Activity {
                 onAiRollResult(seq, null, null, null);
                 return;
             }
-            OpenAiClient.chatCompletion(url, key, model, buildRemoteMessages(system, user), 32, 1.0f,
+            OpenAiClient.chatCompletion(url, key, model, buildRemoteMessages(system, user), getAiMaxTokens(), 1.0f,
                     new OpenAiClient.Callback() {
                         @Override
                         public void onResult(String text) {
@@ -381,7 +392,7 @@ public class MainActivity extends Activity {
 
         String prompt = buildChatPrompt(system, user);
         logLocalModelEvent(t("开始 AI 掷骰随机", "Start AI dice random"));
-        localAiClient.generate(prompt, new LocalAiClient.Callback() {
+        localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 logLocalModelEvent(t("AI 掷骰随机完成", "AI dice random completed"));
@@ -513,7 +524,7 @@ public class MainActivity extends Activity {
             }
             tvAiStatus.setText(t("正在调用外接 API…", "Calling remote API…"));
             OpenAiClient.chatCompletion(url, key, model,
-                    buildRemoteMessages(systemPrompt(), userPrompt), 128, 0.7f,
+                    buildRemoteMessages(systemPrompt(), userPrompt), getAiMaxTokens(), 0.7f,
                     new OpenAiClient.Callback() {
                         @Override
                         public void onResult(String aiText) {
@@ -538,7 +549,7 @@ public class MainActivity extends Activity {
                 tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
                 logLocalModelEvent(t("开始生成 AI 解读", "Start AI interpretation"));
                 String prompt = buildChatPrompt(systemPrompt(), userPrompt);
-                localAiClient.generate(prompt, new LocalAiClient.Callback() {
+                localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {
                         tvAiStatus.setText(t("本地模型调用成功", "Local model call succeeded"));
@@ -806,7 +817,7 @@ public class MainActivity extends Activity {
                 pendingBubble.setText(IS_EN ? "(Remote API not configured)" : "（外接 API 未配置）");
                 return;
             }
-            OpenAiClient.chatCompletion(url, key, model, chatStore.messages(currentHistoryId), 128, 0.7f,
+            OpenAiClient.chatCompletion(url, key, model, chatStore.messages(currentHistoryId), getAiMaxTokens(), 0.7f,
                     new OpenAiClient.Callback() {
                         @Override
                         public void onResult(String text) {
@@ -830,7 +841,7 @@ public class MainActivity extends Activity {
 
         final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt(), detectTemplate(modelManager.getCurrentModelId()));
         logLocalModelEvent(t("开始 AI 对话回复", "Start AI chat reply"));
-        localAiClient.generate(prompt, new LocalAiClient.Callback() {
+        localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 logLocalModelEvent(t("AI 对话回复完成", "AI chat reply completed"));
@@ -884,6 +895,31 @@ public class MainActivity extends Activity {
         return sp().getString("ai_model", "").trim();
     }
 
+    private int getAiMaxTokens() {
+        String saved = sp().getString("ai_output_length", null);
+        if ("fast".equals(saved)) return 64;
+        if ("balanced".equals(saved)) return 128;
+        if ("quality".equals(saved)) return 256;
+        if ("max".equals(saved)) return 512;
+        return getRecommendedOutputLength();
+    }
+
+    private int getRecommendedOutputLength() {
+        DeviceProfiler.Profile p = DeviceProfiler.profile(this);
+        long gb = p.totalRamBytes / (1024L * 1024L * 1024L);
+        if (gb >= 8 || "HIGH".equals(p.tier)) return 256;
+        if (gb >= 4 || "MID".equals(p.tier)) return 128;
+        return 64;
+    }
+
+    private String getRecommendedOutputLengthLabel() {
+        int len = getRecommendedOutputLength();
+        if (len <= 64) return t("快速", "Fast");
+        if (len <= 128) return t("均衡", "Balanced");
+        if (len <= 256) return t("质量", "Quality");
+        return t("超长", "Max");
+    }
+
     private void setupAiConfigPanel() {
         tvTabMain.setOnClickListener(v -> selectTab(0));
         tvTabAiConfig.setOnClickListener(v -> selectTab(1));
@@ -896,13 +932,27 @@ public class MainActivity extends Activity {
         etAiApiKey.setText(sp().getString("ai_api_key", ""));
         etAiModel.setText(sp().getString("ai_model", ""));
 
+        int recommend = getRecommendedOutputLength();
+        tvOutputLengthRecommend.setText(t("模型推荐：", "Model recommends: ") + getRecommendedOutputLengthLabel()
+                + " (" + recommend + " tokens)");
+        String savedLen = sp().getString("ai_output_length", null);
+        if (savedLen == null) {
+            savedLen = recommend == 64 ? "fast" : recommend == 128 ? "balanced" : recommend == 256 ? "quality" : "max";
+        }
+        rbLenFast.setChecked("fast".equals(savedLen));
+        rbLenBalanced.setChecked("balanced".equals(savedLen));
+        rbLenQuality.setChecked("quality".equals(savedLen));
+        rbLenMax.setChecked("max".equals(savedLen));
+
         btnAiSave.setOnClickListener(v -> saveAiSettings());
         btnAiTest.setOnClickListener(v -> testAiConnection());
         btnGetDeviceInfo.setOnClickListener(v -> getDeviceInfo());
         btnSearchModels.setOnClickListener(v -> searchModels());
         btnLoadModel.setOnClickListener(v -> loadCurrentModel());
+        btnClearModelLog.setOnClickListener(v -> clearLocalModelLog());
 
         rgAiMode.setOnCheckedChangeListener((group, checkedId) -> updateAiModePanels());
+        setupLogScroll();
         updateAiModePanels();
         refreshInstalledModels();
         refreshLocalModelStatus();
@@ -919,7 +969,45 @@ public class MainActivity extends Activity {
             btnGetDeviceInfo.setText("Get device info");
             btnSearchModels.setText("Search models");
             btnLoadModel.setText("Load current model");
+            btnClearModelLog.setText("Clear");
+            rbLenFast.setText("Fast 64");
+            rbLenBalanced.setText("Balanced 128");
+            rbLenQuality.setText("Quality 256");
+            rbLenMax.setText("Max 512");
         }
+    }
+
+    private void setupLogScroll() {
+        svLocalModelLog.setOnTouchListener(new View.OnTouchListener() {
+            private float lastY;
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        lastY = event.getY();
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dy = event.getY() - lastY;
+                        lastY = event.getY();
+                        boolean atTop = !svLocalModelLog.canScrollVertically(-1);
+                        boolean atBottom = !svLocalModelLog.canScrollVertically(1);
+                        boolean allowParent = (atTop && dy > 0) || (atBottom && dy < 0);
+                        v.getParent().requestDisallowInterceptTouchEvent(!allowParent);
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        break;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void clearLocalModelLog() {
+        localModelLog.setLength(0);
+        tvLocalModelLog.setText(t("暂无日志", "No logs yet"));
     }
 
     private void selectTab(int tab) {
@@ -933,12 +1021,16 @@ public class MainActivity extends Activity {
     }
 
     private void saveAiSettings() {
+        String length = rbLenFast.isChecked() ? "fast" :
+                rbLenBalanced.isChecked() ? "balanced" :
+                        rbLenQuality.isChecked() ? "quality" : "max";
         sp().edit()
                 .putBoolean("ai_enabled", cbAiEnabled.isChecked())
                 .putString("ai_mode", rbAiRemote.isChecked() ? "remote" : "local")
                 .putString("ai_api_url", etAiApiUrl.getText().toString().trim())
                 .putString("ai_api_key", etAiApiKey.getText().toString().trim())
                 .putString("ai_model", etAiModel.getText().toString().trim())
+                .putString("ai_output_length", length)
                 .apply();
         if (rbAiLocal.isChecked() && modelManager.getCurrentModelId() == null) {
             modelManager.setCurrentModelId(BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
@@ -1091,8 +1183,35 @@ public class MainActivity extends Activity {
         final DeviceProfiler.Profile profile = DeviceProfiler.profile(this);
         handler.post(() -> tvDeviceInfo.setText(formatDeviceInfo(profile)));
 
-        java.util.List<String> base = buildDefaultKeywords(profile);
-        doSearch(base);
+        final java.util.List<String> base = buildDefaultKeywords(profile);
+        final String deviceInfo = formatDeviceInfo(profile).replace("\n", ", ");
+        final String joined = TextUtils.join(", ", base);
+        tvSearchStatus.setText(t("正在让 AI 选择搜索源…", "Asking AI to choose search source…"));
+        logLocalModelEvent(t("AI 选择搜索源：设备 ", "AI choosing source: ") + deviceInfo);
+        String prompt = "Choose a GGUF model search source. Options: hf-mirror, huggingface. " +
+                "Device: " + deviceInfo + ". " +
+                "Keywords: " + joined + ". " +
+                "Reply exactly one word: hf-mirror or huggingface. Prefer hf-mirror for users in mainland China.";
+        localAiClient.generate(prompt, 16, new LocalAiClient.Callback() {
+            @Override
+            public void onResult(String text) {
+                String source = parsePreferredSource(text);
+                logLocalModelEvent(t("AI 选择搜索源结果：", "AI chose source: ") + source);
+                doSearch(base, source);
+            }
+            @Override
+            public void onError(String error) {
+                logLocalModelEvent(t("AI 选择搜索源失败，使用默认源：", "AI source choice failed, fallback: ") + error);
+                doSearch(base, "https://hf-mirror.com");
+            }
+        });
+    }
+
+    private String parsePreferredSource(String text) {
+        if (text == null) return "https://hf-mirror.com";
+        String lower = text.toLowerCase(Locale.US).trim();
+        if (lower.contains("huggingface") || lower.contains("hugging-face")) return "https://huggingface.co";
+        return "https://hf-mirror.com";
     }
 
     private String formatDeviceInfo(DeviceProfiler.Profile p) {
@@ -1155,17 +1274,17 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private void doSearch(java.util.List<String> keywords) {
+    private void doSearch(java.util.List<String> keywords, String preferredSource) {
         java.util.List<String> clean = sanitizeKeywords(keywords);
         if (clean.isEmpty()) clean = defaultKeywords();
         String joined = TextUtils.join(", ", clean);
         tvSearchStatus.setText(t("正在搜索：", "Searching: ") + joined);
         llSearchResults.removeAllViews();
-        ModelHubSearch.search(clean, new ModelHubSearch.Callback() {
+        ModelHubSearch.search(clean, preferredSource, new ModelHubSearch.Callback() {
             @Override
-            public void onResult(java.util.List<ModelHubSearch.ModelInfo> models) {
-                renderSearchResults(models);
-                tvSearchStatus.setText(t("搜索完成，找到 ", "Search complete, found ") + models.size() + t(" 个模型", " models"));
+            public void onResult(java.util.List<ModelHubSearch.ModelInfo> models, String sourceUsed) {
+                renderSearchResults(models, sourceUsed);
+                tvSearchStatus.setText(t("搜索完成（" + sourceName(sourceUsed) + "），找到 ", "Search complete (" + sourceName(sourceUsed) + "), found ") + models.size() + t(" 个模型", " models"));
             }
             @Override
             public void onError(String error) {
@@ -1174,8 +1293,22 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void renderSearchResults(java.util.List<ModelHubSearch.ModelInfo> models) {
+    private String sourceName(String url) {
+        if (url == null) return "?";
+        if (url.contains("hf-mirror")) return "hf-mirror";
+        if (url.contains("huggingface")) return "huggingface";
+        return url;
+    }
+
+    private void renderSearchResults(java.util.List<ModelHubSearch.ModelInfo> models, String sourceUsed) {
         llSearchResults.removeAllViews();
+        if (sourceUsed != null && !sourceUsed.isEmpty()) {
+            TextView src = new TextView(this);
+            src.setText(t("来源：", "Source: ") + sourceName(sourceUsed));
+            src.setTextColor(0x77FFFFFF);
+            src.setTextSize(12);
+            llSearchResults.addView(src);
+        }
         if (models.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(t("未找到模型，请检查网络后重试", "No models found. Check network and retry"));

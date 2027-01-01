@@ -1,5 +1,5 @@
 /*
- * 占星骰子 AstroDice — 模型平台搜索（HuggingFace 镜像）
+ * 占星骰子 AstroDice — 模型平台搜索（多源）
  * Copyright (c) 2026 Criz
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -19,10 +19,10 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public class ModelHubSearch {
 
@@ -35,67 +35,80 @@ public class ModelHubSearch {
         public String downloadUrl;
         public String language;
         public String template;
+        public String source;
     }
 
     public interface Callback {
-        void onResult(List<ModelInfo> models);
+        void onResult(List<ModelInfo> models, String sourceUsed);
         void onError(String error);
     }
 
     private static final String HF_MIRROR = "https://hf-mirror.com";
-    private static final int MAX_REPOS = 8;
+    private static final String HF = "https://huggingface.co";
+    private static final String[] SOURCE_ORDER = {HF_MIRROR, HF};
+    private static final int MAX_REPOS = 12;
     private static final int MAX_FILES_PER_REPO = 5;
 
-    public static void search(final List<String> keywords, final Callback callback) {
+    public static void search(final List<String> keywords, final String preferredSource,
+                              final Callback callback) {
         new Thread(() -> {
-            try {
-                Map<String, String> repoIds = new LinkedHashMap<>();
-                for (String kw : keywords) {
-                    if (kw == null || kw.trim().isEmpty()) continue;
-                    String encoded = URLEncoder.encode(kw.trim(), "UTF-8");
-                    String url = HF_MIRROR + "/api/models?search=" + encoded + "&sort=downloads&limit=10";
-                    String json = httpGet(url);
-                    JSONArray arr = new JSONArray(json);
-                    for (int i = 0; i < arr.length() && repoIds.size() < MAX_REPOS; i++) {
-                        JSONObject obj = arr.optJSONObject(i);
-                        if (obj == null) continue;
-                        String modelId = obj.optString("modelId", "");
-                        if (modelId.isEmpty()) continue;
-                        JSONArray tags = obj.optJSONArray("tags");
-                        boolean isGguf = false;
-                        if (tags != null) {
-                            for (int t = 0; t < tags.length(); t++) {
-                                if ("gguf".equalsIgnoreCase(tags.optString(t))) {
-                                    isGguf = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!isGguf) continue;
-                        if (!repoIds.containsKey(modelId)) {
-                            repoIds.put(modelId, obj.optString("id", modelId));
-                        }
-                    }
-                }
-
-                List<ModelInfo> result = new ArrayList<>();
-                for (Map.Entry<String, String> entry : repoIds.entrySet()) {
-                    String modelId = entry.getKey();
-                    List<ModelInfo> files = listGgufFiles(modelId);
-                    result.addAll(files);
-                }
-                postResult(callback, result);
-            } catch (Exception e) {
-                postError(callback, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            List<String> order = new ArrayList<>();
+            String preferred = preferredSource == null || preferredSource.isEmpty() ? HF_MIRROR : preferredSource;
+            if (!preferred.startsWith("http")) preferred = HF_MIRROR;
+            order.add(preferred);
+            for (String src : SOURCE_ORDER) {
+                if (!src.equals(preferred)) order.add(src);
             }
+
+            String lastError = null;
+            for (String base : order) {
+                try {
+                    List<ModelInfo> result = searchOnSource(base, keywords);
+                    if (!result.isEmpty()) {
+                        postResult(callback, result, base);
+                        return;
+                    }
+                    lastError = "No .gguf files on " + base;
+                } catch (Exception e) {
+                    lastError = base + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                }
+            }
+            postError(callback, lastError == null ? "Search failed" : lastError);
         }).start();
     }
 
-    private static List<ModelInfo> listGgufFiles(String modelId) {
+    private static List<ModelInfo> searchOnSource(String baseUrl, List<String> keywords) throws Exception {
+        LinkedHashMap<String, String> repoIds = new LinkedHashMap<>();
+        for (String kw : keywords) {
+            if (kw == null || kw.trim().isEmpty()) continue;
+            String encoded = URLEncoder.encode(kw.trim(), "UTF-8");
+            String url = baseUrl + "/api/models?search=" + encoded + "&sort=downloads&limit=20";
+            String json = httpGet(url);
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length() && repoIds.size() < MAX_REPOS; i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj == null) continue;
+                String modelId = obj.optString("modelId", "");
+                if (modelId.isEmpty()) continue;
+                if (!repoIds.containsKey(modelId)) {
+                    repoIds.put(modelId, obj.optString("id", modelId));
+                }
+            }
+        }
+
+        List<ModelInfo> result = new ArrayList<>();
+        for (String modelId : repoIds.keySet()) {
+            List<ModelInfo> files = listGgufFiles(baseUrl, modelId);
+            result.addAll(files);
+        }
+        return result;
+    }
+
+    private static List<ModelInfo> listGgufFiles(String baseUrl, String modelId) {
         List<ModelInfo> list = new ArrayList<>();
         try {
             String encoded = modelId.replace("/", "%2F");
-            String url = HF_MIRROR + "/api/models/" + encoded + "/tree/main/";
+            String url = baseUrl + "/api/models/" + encoded + "/tree/main/";
             String json = httpGet(url);
             JSONArray arr = new JSONArray(json);
             int count = 0;
@@ -111,7 +124,8 @@ public class ModelHubSearch {
                 info.id = sanitizeId(modelId + "_" + path.replace(".gguf", ""));
                 info.name = path.replace(".gguf", "");
                 info.sizeBytes = size;
-                info.downloadUrl = HF_MIRROR + "/" + modelId + "/resolve/main/" + path;
+                info.downloadUrl = baseUrl + "/" + modelId + "/resolve/main/" + path;
+                info.source = baseUrl;
                 detectLanguage(info);
                 list.add(info);
                 count++;
@@ -160,8 +174,8 @@ public class ModelHubSearch {
         return sb.toString().trim();
     }
 
-    private static void postResult(final Callback callback, final List<ModelInfo> result) {
-        new Handler(Looper.getMainLooper()).post(() -> callback.onResult(result));
+    private static void postResult(final Callback callback, final List<ModelInfo> result, final String sourceUsed) {
+        new Handler(Looper.getMainLooper()).post(() -> callback.onResult(result, sourceUsed));
     }
 
     private static void postError(final Callback callback, final String error) {
