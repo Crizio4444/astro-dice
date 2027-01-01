@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private LinearLayout astrologerBody;
     private WebView webCustomRules;
     private Button btnSaveRules, btnImportRules, btnExportRules, btnResetRules;
+    private TextView tvRawAiOutput;
     private boolean astrologerOpen;
     private LinearLayout chatHeader, chatBody;
     private TextView chatArrow;
@@ -167,6 +168,7 @@ public class MainActivity extends Activity {
         btnImportRules = findViewById(R.id.btn_import_rules);
         btnExportRules = findViewById(R.id.btn_export_rules);
         btnResetRules = findViewById(R.id.btn_reset_rules);
+        tvRawAiOutput = findViewById(R.id.tv_raw_ai_output);
 
         setupCustomRulesEditor();
 
@@ -344,6 +346,15 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showRawAiOutput(String raw) {
+        if (tvRawAiOutput == null) return;
+        if (raw == null || raw.trim().isEmpty()) {
+            tvRawAiOutput.setText(t("暂无原始输出", "No raw output yet"));
+            return;
+        }
+        tvRawAiOutput.setText(raw);
+    }
+
     private String cleanAiOutput(String text) {
         if (text == null) return "";
         text = text.replace("<|im_end|>", "")
@@ -404,6 +415,8 @@ public class MainActivity extends Activity {
 
     private void handleAiResult(long seq, String historyId, String result) {
         if (seq != rollSeq) return;
+        String raw = result == null ? "" : result;
+        showRawAiOutput(raw);
         result = cleanAiOutput(result);
         if (result.isEmpty()) {
             if (historyId.equals(currentHistoryId)) {
@@ -556,6 +569,7 @@ public class MainActivity extends Activity {
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
+                showRawAiOutput(text);
                 text = cleanAiOutput(text);
                 pendingBubble.setText(text);
                 chatStore.addMessage(currentHistoryId, title, "assistant", text);

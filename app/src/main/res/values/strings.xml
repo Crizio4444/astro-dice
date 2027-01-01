@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">✨✨</string>
+    <string name="app_title">✦ 占星骰子 ✦</string>
     <string name="text_1">占星骰子 ✦</string>
     <string name="text_2">默念心中的问题，掷出三颗骰子</string>
     <string name="text_3">想问的问题（可选）</string>
@@ -10,6 +11,10 @@
     <string name="text_7">掷 骰 子 ✦</string>
     <string name="text_8">解读</string>
     <string name="text_9">对话</string>
+    <string name="btn_roll">✦ 掷 骰 子 ✦</string>
+    <string name="btn_ai_retry">✦ AI 解读</string>
+    <string name="chat_title">AI 对话</string>
+    <string name="ai_model_label">本地 AI 模型</string>
     <string name="text_10">输入问题…</string>
     <string name="text_11">发送</string>
     <string name="text_12">设置</string>
@@ -26,4 +31,6 @@
     <string name="text_23">清空</string>
     <string name="text_24">导出收藏</string>
     <string name="text_25">开源 ✦</string>
+    <string name="raw_output_label">原始模型输出（调试用）</string>
+    <string name="raw_output_empty">暂无原始输出</string>
 </resources>
