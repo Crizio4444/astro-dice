@@ -31,6 +31,4 @@
     <string name="btn_ai_retry">✦ AI Reading</string>
     <string name="chat_title">AI Chat</string>
     <string name="ai_model_label">Local AI Model</string>
-    <string name="raw_output_label">Model Debug Log</string>
-    <string name="raw_output_empty">No model logs yet</string>
 </resources>

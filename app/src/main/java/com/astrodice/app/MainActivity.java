@@ -85,8 +85,6 @@ public class MainActivity extends Activity {
     private LinearLayout astrologerBody;
     private WebView webCustomRules;
     private Button btnSaveRules, btnImportRules, btnExportRules, btnResetRules;
-    private TextView tvRawAiOutput;
-    private final StringBuilder aiDebugLog = new StringBuilder();
     private boolean astrologerOpen;
     private LinearLayout chatHeader, chatBody;
     private TextView chatArrow;
@@ -169,7 +167,6 @@ public class MainActivity extends Activity {
         btnImportRules = findViewById(R.id.btn_import_rules);
         btnExportRules = findViewById(R.id.btn_export_rules);
         btnResetRules = findViewById(R.id.btn_reset_rules);
-        tvRawAiOutput = findViewById(R.id.tv_raw_ai_output);
 
         setupCustomRulesEditor();
 
@@ -319,7 +316,6 @@ public class MainActivity extends Activity {
             public void onResult(String text) {
                 tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
                 String prompt = buildChatPrompt(systemPrompt(), userPrompt);
-                logPrompt(prompt);
                 localAiClient.generate(prompt, new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {
@@ -330,7 +326,6 @@ public class MainActivity extends Activity {
                     @Override
                     public void onError(String error) {
                         tvAiStatus.setText(t("本地模型调用失败", "Local model call failed"));
-                        logAiError(error);
                         handleAiResult(seq, historyId, null);
                     }
                 }, percent -> {
@@ -344,46 +339,9 @@ public class MainActivity extends Activity {
             @Override
             public void onError(String error) {
                 tvAiStatus.setText(t("本地模型准备失败", "Local model preparation failed"));
-                logAiError("prepare: " + error);
                 handleAiResult(seq, historyId, null);
             }
         });
-    }
-
-    private void logAiEvent(String event, String detail) {
-        if (tvRawAiOutput == null) return;
-        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault());
-        String time = fmt.format(new java.util.Date());
-        aiDebugLog.append("[").append(time).append("] ").append(event);
-        if (detail != null && !detail.isEmpty()) {
-            aiDebugLog.append("\n").append(detail);
-        }
-        aiDebugLog.append("\n\n");
-        final String text = aiDebugLog.toString();
-        tvRawAiOutput.post(() -> {
-            tvRawAiOutput.setText(text);
-            tvRawAiOutput.requestLayout();
-            View parent = (View) tvRawAiOutput.getParent();
-            if (parent != null) parent.requestLayout();
-        });
-    }
-
-    private void logPrompt(String prompt) {
-        if (prompt == null) return;
-        logAiEvent(t("发送给模型的 Prompt", "Prompt sent to model"),
-                "length=" + prompt.length() + "\n" + prompt);
-    }
-
-    private void logRawOutput(String raw) {
-        logAiEvent(t("模型原始输出", "Raw model output"), raw == null ? "" : raw);
-    }
-
-    private void logCleanedOutput(String cleaned) {
-        logAiEvent(t("清洗后输出", "Cleaned output"), cleaned == null ? "" : cleaned);
-    }
-
-    private void logAiError(String error) {
-        logAiEvent(t("模型调用失败", "Model call failed"), error == null ? "" : error);
     }
 
     private String cleanAiOutput(String text) {
@@ -446,10 +404,8 @@ public class MainActivity extends Activity {
 
     private void handleAiResult(long seq, String historyId, String result) {
         if (seq != rollSeq) return;
-        logRawOutput(result);
         result = cleanAiOutput(result);
-        logCleanedOutput(result);
-        if (result.isEmpty()) {
+        if (result == null || result.isEmpty()) {
             if (historyId.equals(currentHistoryId)) {
                 tvAiResult.setText(t("AI 解读生成失败", "AI interpretation failed"));
                 btnAiRetry.setVisibility(View.VISIBLE);
@@ -595,15 +551,12 @@ public class MainActivity extends Activity {
 
     private void sendChatMessage(String title) {
         final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt());
-        logPrompt(prompt);
         final TextView pendingBubble = addChatMessageView("assistant", t("正在生成…", "Generating..."));
         chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
-                logRawOutput(text);
                 text = cleanAiOutput(text);
-                logCleanedOutput(text);
                 pendingBubble.setText(text);
                 chatStore.addMessage(currentHistoryId, title, "assistant", text);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
@@ -612,7 +565,6 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
-                logAiError("chat: " + error);
                 String err = IS_EN ? "(AI reply failed: " + error + ")" : "（AI 回复失败：" + error + "）";
                 pendingBubble.setText(err);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
