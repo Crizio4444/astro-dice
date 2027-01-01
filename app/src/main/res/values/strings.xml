@@ -31,6 +31,6 @@
     <string name="text_23">清空</string>
     <string name="text_24">导出收藏</string>
     <string name="text_25">开源 ✦</string>
-    <string name="raw_output_label">原始模型输出（调试用）</string>
-    <string name="raw_output_empty">暂无原始输出</string>
+    <string name="raw_output_label">模型调试日志</string>
+    <string name="raw_output_empty">暂无模型日志</string>
 </resources>
