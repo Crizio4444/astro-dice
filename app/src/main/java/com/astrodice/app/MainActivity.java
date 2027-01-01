@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private static final String KEY_SETTINGS_OPEN = "ai_settings_open";
     private static final String KEY_AI_ENABLED = "ai_enabled";
     private static final String KEY_HISTORY_FILTER = "history_filter";
+    private static final String KEY_CHAT_OPEN = "chat_open";
     private static final int REQUEST_CREATE_DOC = 100;
     private static final int REQUEST_IMPORT_RULES = 101;
     private static final int REQUEST_EXPORT_RULES = 102;
@@ -91,6 +92,10 @@ public class MainActivity extends Activity {
     private WebView webCustomRules;
     private Button btnSaveRules, btnImportRules, btnExportRules, btnResetRules;
     private boolean astrologerOpen;
+    private LinearLayout chatHeader, chatBody;
+    private TextView chatArrow;
+    private boolean chatOpen = true;
+    private int chatExpandedHeight = -1;
 
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
@@ -147,6 +152,9 @@ public class MainActivity extends Activity {
         btnClearHistory = findViewById(R.id.btn_clear_history);
         btnExportFavorites = findViewById(R.id.btn_export_favorites);
         chatPanel = findViewById(R.id.chat_panel);
+        chatHeader = findViewById(R.id.chat_header);
+        chatBody = findViewById(R.id.chat_body);
+        chatArrow = findViewById(R.id.chat_arrow);
         chatScroll = findViewById(R.id.chat_scroll);
         chatMessages = findViewById(R.id.chat_messages);
         chatTitle = findViewById(R.id.chat_title);
@@ -154,9 +162,8 @@ public class MainActivity extends Activity {
         btnChatSend = findViewById(R.id.btn_chat_send);
         chatPanel.post(() -> {
             int screenHeight = getResources().getDisplayMetrics().heightPixels;
-            ViewGroup.LayoutParams lp = chatPanel.getLayoutParams();
-            lp.height = Math.max(screenHeight - dp(28), dp(300));
-            chatPanel.setLayoutParams(lp);
+            chatExpandedHeight = Math.max(screenHeight - dp(28), dp(300));
+            applyChatOpen();
         });
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
@@ -194,6 +201,12 @@ public class MainActivity extends Activity {
             settingsOpen = !settingsOpen;
             sp().edit().putBoolean(KEY_SETTINGS_OPEN, settingsOpen).apply();
             applySettingsOpen();
+        });
+        chatOpen = sp().getBoolean(KEY_CHAT_OPEN, true);
+        chatHeader.setOnClickListener(v -> {
+            chatOpen = !chatOpen;
+            sp().edit().putBoolean(KEY_CHAT_OPEN, chatOpen).apply();
+            applyChatOpen();
         });
 
         showFavoritesOnly = sp().getBoolean(KEY_HISTORY_FILTER, false);
@@ -523,6 +536,16 @@ public class MainActivity extends Activity {
     private void applySettingsOpen() {
         aiSettingsBody.setVisibility(settingsOpen ? View.VISIBLE : View.GONE);
         aiSettingsArrow.setText(settingsOpen ? "▾" : "▸");
+    }
+
+    private void applyChatOpen() {
+        chatBody.setVisibility(chatOpen ? View.VISIBLE : View.GONE);
+        chatArrow.setText(chatOpen ? "▾" : "▸");
+        ViewGroup.LayoutParams lp = chatPanel.getLayoutParams();
+        if (lp != null) {
+            lp.height = chatOpen && chatExpandedHeight > 0 ? chatExpandedHeight : ViewGroup.LayoutParams.WRAP_CONTENT;
+            chatPanel.setLayoutParams(lp);
+        }
     }
 
     // ---------- 历史记录 ----------

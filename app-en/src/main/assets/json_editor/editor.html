@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>占星骰子规则编辑器</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #121212;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            overflow-x: hidden;
+        }
+        #root { padding: 8px 8px 24px 8px; }
+        .section {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        .section-title {
+            background: #252525;
+            color: #fff;
+            padding: 8px 10px;
+            font-weight: bold;
+            border-bottom: 1px solid #2a2a2a;
+        }
+        .section-body { padding: 8px; }
+        .selector-table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 4px;
+            padding: 4px 0;
+            border-bottom: 1px solid #222;
+        }
+        .selector-table:last-child { border-bottom: none; }
+        .selector-table td {
+            padding: 0;
+            vertical-align: middle;
+        }
+        .chip {
+            display: block;
+            padding: 6px 2px;
+            border-radius: 4px;
+            background: #252525;
+            border: 1px solid #3a3a3a;
+            color: #bbb;
+            font-size: 12px;
+            line-height: 1.35;
+            text-align: center;
+            cursor: pointer;
+            user-select: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .chip.active {
+            background: #5a5a5a;
+            border-color: #aaa;
+            color: #fff;
+        }
+        .combo-row {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 4px;
+            padding: 8px 0;
+            border-bottom: 1px solid #222;
+        }
+        .combo-row:last-child { border-bottom: none; }
+        .label {
+            width: 100%;
+            color: #aaa;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        input {
+            background: #0d0d0d;
+            color: #e8e8e8;
+            border: 1px solid #3a3a3a;
+            border-radius: 4px;
+            padding: 7px 6px;
+            font-size: 13px;
+            width: 100%;
+            outline: none;
+        }
+        input:focus { border-color: #5c5c5c; }
+        .empty-tip { color: #666; font-size: 12px; padding: 4px 0; }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+    const SIGNS = [
+        "白羊座", "金牛座", "双子座", "巨蟹座", "狮子座", "处女座",
+        "天秤座", "天蝎座", "射手座", "摩羯座", "水瓶座", "双鱼座"
+    ];
+    const PLANETS = [
+        "太阳", "月亮", "水星", "金星", "火星", "木星",
+        "土星", "天王星", "海王星", "冥王星", "莉莉丝", "普里阿普斯"
+    ];
+    const TYPES = [
+        { key: 'planetSign', label: '行星落座', subject: 'planet', object: 'sign' },
+        { key: 'planetHouse', label: '行星落宫', subject: 'planet', object: 'house' },
+        { key: 'signHouse', label: '星座宫位', subject: 'sign', object: 'house' }
+    ];
+    let rootData = {};
+    let currentType = TYPES[0].key;
+    let currentSubject = PLANETS[0];
+
+    function typeOf(v) {
+        if (v === null) return 'null';
+        if (Array.isArray(v)) return 'array';
+        return typeof v;
+    }
+
+    function ensureStructure() {
+        if (typeOf(rootData) !== 'object') rootData = {};
+        if (typeOf(rootData.signs) !== 'object') rootData.signs = {};
+        if (typeOf(rootData.houses) !== 'object') rootData.houses = {};
+        if (typeOf(rootData.overrides) !== 'object') rootData.overrides = {};
+        if (typeOf(rootData.planetSignKeywords) !== 'object') rootData.planetSignKeywords = {};
+        if (typeOf(rootData.planetHouseKeywords) !== 'object') rootData.planetHouseKeywords = {};
+        if (typeOf(rootData.signHouseKeywords) !== 'object') rootData.signHouseKeywords = {};
+        SIGNS.forEach(sign => {
+            if (typeOf(rootData.signs[sign]) !== 'object') {
+                rootData.signs[sign] = { style: "", phase: "", kw: "" };
+            }
+        });
+        for (let i = 1; i <= 12; i++) {
+            const k = String(i);
+            if (typeOf(rootData.houses[k]) !== 'object') {
+                rootData.houses[k] = { name: "第" + i + "宫", kw: "", phase: "", domain: "", ruler: "" };
+            }
+        }
+    }
+
+    function getCurrentType() {
+        return TYPES.find(t => t.key === currentType) || TYPES[0];
+    }
+
+    function getSubjectList() {
+        const t = getCurrentType();
+        return t.subject === 'planet' ? PLANETS : SIGNS;
+    }
+
+    function ensureSubjectValid() {
+        const list = getSubjectList();
+        if (!list.includes(currentSubject)) currentSubject = list[0];
+    }
+
+    function createChipGroup(items, currentValue, onSelect) {
+        const table = document.createElement('table');
+        table.className = 'selector-table';
+        const cols = 3;
+        for (let i = 0; i < items.length; i += cols) {
+            const tr = document.createElement('tr');
+            for (let j = 0; j < cols; j++) {
+                const td = document.createElement('td');
+                const item = items[i + j];
+                if (item) {
+                    const chip = document.createElement('div');
+                    chip.className = 'chip';
+                    chip.textContent = item.label;
+                    chip.title = item.label;
+                    if (item.value === currentValue) chip.classList.add('active');
+                    chip.onclick = () => {
+                        const next = item.value === currentValue ? null : item.value;
+                        onSelect(next);
+                    };
+                    td.appendChild(chip);
+                }
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        }
+        return table;
+    }
+
+    function renderTypeFilter() {
+        const items = TYPES.map(t => ({ value: t.key, label: t.label }));
+        return createChipGroup(items, currentType, value => {
+            currentType = value || TYPES[0].key;
+            ensureSubjectValid();
+            render();
+        });
+    }
+
+    function renderSubjectFilter() {
+        const t = getCurrentType();
+        const label = t.subject === 'planet' ? '行星' : '星座';
+        const items = getSubjectList().map(s => ({ value: s, label: s }));
+        return createChipGroup(items, currentSubject, value => {
+            currentSubject = value || getSubjectList()[0];
+            render();
+        });
+    }
+
+    function createSection(title) {
+        const section = document.createElement('div');
+        section.className = 'section';
+        const header = document.createElement('div');
+        header.className = 'section-title';
+        header.textContent = title;
+        section.appendChild(header);
+        const body = document.createElement('div');
+        body.className = 'section-body';
+        section.appendChild(body);
+        return { section, body };
+    }
+
+    function renderResultSection(parent) {
+        const t = getCurrentType();
+        if (!currentSubject) {
+            const tip = document.createElement('div');
+            tip.className = 'empty-tip';
+            tip.textContent = '请在上方选择分类和' + (t.subject === 'planet' ? '行星' : '星座');
+            parent.appendChild(tip);
+            return;
+        }
+        if (currentType === 'planetSign') {
+            renderPlanetSignList(parent);
+        } else if (currentType === 'planetHouse') {
+            renderPlanetHouseList(parent);
+        } else if (currentType === 'signHouse') {
+            renderSignHouseList(parent);
+        }
+    }
+
+    function renderPlanetSignList(parent) {
+        const { section, body } = createSection(currentSubject + ' 落入十二星座关键词');
+        const collection = rootData.planetSignKeywords || {};
+        SIGNS.forEach(sign => {
+            const key = currentSubject + '|' + sign;
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = currentSubject + ' · ' + sign;
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        });
+        parent.appendChild(section);
+    }
+
+    function renderPlanetHouseList(parent) {
+        const { section, body } = createSection(currentSubject + ' 落入十二宫关键词');
+        const collection = rootData.planetHouseKeywords || {};
+        for (let h = 1; h <= 12; h++) {
+            const key = currentSubject + '|' + h + '宫';
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = currentSubject + ' · 第' + h + '宫';
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        }
+        parent.appendChild(section);
+    }
+
+    function renderSignHouseList(parent) {
+        const { section, body } = createSection(currentSubject + ' 守护十二宫关键词');
+        const collection = rootData.signHouseKeywords || {};
+        for (let h = 1; h <= 12; h++) {
+            const key = currentSubject + '|' + h + '宫';
+            const row = document.createElement('div');
+            row.className = 'combo-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'label';
+            lbl.textContent = currentSubject + ' · 第' + h + '宫';
+            const input = document.createElement('input');
+            input.value = collection[key] || '';
+            input.oninput = () => {
+                collection[key] = input.value;
+                notifyChanged();
+            };
+            row.appendChild(lbl);
+            row.appendChild(input);
+            body.appendChild(row);
+        }
+        parent.appendChild(section);
+    }
+
+    function render() {
+        ensureStructure();
+        ensureSubjectValid();
+        const root = document.getElementById('root');
+        root.innerHTML = '';
+        root.appendChild(renderTypeFilter());
+        root.appendChild(renderSubjectFilter());
+        renderResultSection(root);
+        scheduleHeightReports();
+    }
+
+    let heightInterval = null;
+    function scheduleHeightReports() {
+        [0, 100, 250, 500, 1000, 2000].forEach(delay => {
+            setTimeout(reportHeight, delay);
+        });
+        if (heightInterval) clearInterval(heightInterval);
+        let count = 0;
+        heightInterval = setInterval(() => {
+            reportHeight();
+            if (++count >= 12) clearInterval(heightInterval);
+        }, 500);
+    }
+
+    function reportHeight() {
+        if (window.Android && Android.setWebViewHeight) {
+            const rect = document.documentElement.getBoundingClientRect();
+            const h = Math.max(
+                document.body ? document.body.scrollHeight : 0,
+                document.documentElement ? document.documentElement.scrollHeight : 0,
+                document.documentElement ? document.documentElement.offsetHeight : 0,
+                Math.round(rect.height)
+            );
+            Android.setWebViewHeight(h + 80);
+        }
+    }
+
+    window.addEventListener('load', scheduleHeightReports);
+    window.addEventListener('resize', scheduleHeightReports);
+
+    function notifyChanged() {
+        if (window.Android && Android.onJsonChanged) {
+            Android.onJsonChanged();
+        }
+    }
+
+    window.setRules = function (jsonText) {
+        try {
+            rootData = JSON.parse(jsonText);
+        } catch (e) {
+            rootData = {};
+        }
+        render();
+    };
+
+    window.getRules = function () {
+        return JSON.stringify(rootData);
+    };
+</script>
+</body>
+</html>

@@ -26,9 +26,13 @@ android {
         main {
             java.srcDirs = ['../app/src/main/java']
             res.srcDirs = ['src/main/res', '../app/src/main/res']
-            assets.srcDirs = ['src/main/assets', '../app/src/main/assets']
+            assets.srcDirs = ['src/main/assets']
             manifest.srcFile '../app/src/main/AndroidManifest.xml'
         }
+    }
+
+    aaptOptions {
+        noCompress 'gguf', 'part0', 'part1', 'part2'
     }
 
     buildToolsVersion '34.0.0'
@@ -60,6 +64,12 @@ android {
 
     packagingOptions {
         pickFirst '**/*.so'
+    }
+
+    applicationVariants.configureEach { variant ->
+        variant.outputs.configureEach {
+            outputFileName = "AstroDice-${variant.flavorName ?: 'en'}-${variant.buildType.name}-v${variant.versionName}.apk"
+        }
     }
 }
 
