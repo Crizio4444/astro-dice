@@ -5,6 +5,16 @@
 - 中文版包名：`com.astrodice.app`
 - 英文版包名：`com.astrodice.app.en`
 
+## 当前版本特点
+
+- **完全离线**：内置 llama.cpp，AI 综合段在手机本地生成，不需要 API Key、网络权限或远程服务。
+- **中英双版本**：`app` 为中文版，`app-en` 为英文版（`rules_en.json` 仍需自行翻译）。
+- **AI 对话可收起**：AI 对话窗口标题栏可点击展开/收起，状态自动保存。
+- **本地规则编辑器**：「占星师专属功能」提供 JSON 编辑器，可保存/恢复/导入/导出自定义规则。
+- **大模型分片打包**：英文版模型超过 Android 单资源 2 GB 上限，自动按分片读取并在运行时合并。
+- **APK 命名区分语言**：构建产物自动命名为 `AstroDice-zh-debug-v1.1.apk` / `AstroDice-en-debug-v1.1.apk`。
+- **仅支持 arm64-v8a**：本地 AI 推理目前只编译了 arm64 架构。
+
 > 解读内容全部来自 `app/src/main/assets/rules.json`，想换成你自己的解读方法，改这一个文件就行，不用动代码。英文版对应 `app-en/src/main/assets/rules_en.json`（当前是中文拷贝，需要自行翻译）。
 
 ## 一、怎么打包成 APK
@@ -30,7 +40,16 @@
 
 > 构建需要 JDK 17、Android SDK（compileSdk 35、buildTools 34.0.0）和 8 GB 以上 Gradle 堆内存。首次构建会下载依赖并编译 llama.cpp JNI，请保持联网。
 
-## 二、模型文件（不入 Git，需自行放置）
+## 二、运行要求
+
+| 项目 | 说明 |
+|---|---|
+| Android 版本 | 7.0 及以上（minSdk 24） |
+| CPU 架构 | 仅 `arm64-v8a` |
+| 内存建议 | 中文版 3 GB+，英文版 5 GB+ |
+| 存储空间 | 中文版约 1.2 GB，英文版约 2.5 GB（安装后模型会再复制一份到内部存储） |
+
+## 三、模型文件（不入 Git，需自行放置）
 
 App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里。模型文件较大，已用 `.gitignore` 排除，不会进入仓库。
 
@@ -56,14 +75,15 @@ App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里�
 > ```
 > 运行时会自动把 `*.part0`、`*.part1`、`*.part2` 合并到手机内部存储。
 
-## 三、AI 设置
+## 四、AI 设置与 AI 对话
 
 - 界面下方「AI 设置」卡片只有一个开关：**启用 AI 解读**。
 - 开启后，掷骰会自动加载本地模型并生成 AI 综合段；关闭则只显示本地规则综合。
 - 首次启用需要等待模型从 assets 复制/合并到手机内部存储（约 1~3 分钟，视模型大小而定）。
+- AI 对话窗口标题栏可点击收起/展开，方便在竖屏长页面中腾出空间。
 - 完全离线，不再需要 API Key、API 地址或网络权限。
 
-## 四、自定义规则
+## 五、自定义规则
 
 ### 方式一：在 App 内直接编辑（推荐）
 
@@ -125,11 +145,11 @@ node astro-dice/scripts/roll.js --check
 
 这条命令会检查 `astro-dice/assets/rules.json` 的字段完整性、庙旺表合法性、`overrides` 键格式等。
 
-## 五、PicoClaw 插件
+## 六、PicoClaw 插件
 
 `astro-dice/` 是配套的 [PicoClaw](https://github.com/sipeed/picoclaw) 技能插件（目录名即技能名），同一套「流水十二境」规则：
 在 PicoClaw 里对 AI 助手说「掷占星骰子」（或让它运行 `node scripts/roll.js [问题]`）即可掷骰解读。
-规则文件与安卓 App 共用一份（`assets/rules.json`），改法相同。
+规则文件与安卓 App 中文版共用一份（`assets/rules.json`），改法相同。
 
 安装（把技能放进 PicoClaw 的 workspace）：
 
