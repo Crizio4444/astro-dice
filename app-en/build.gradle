@@ -16,8 +16,8 @@ android {
         applicationId "com.astrodice.app.en"
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "0.2"
         buildConfigField "String", "APP_LANGUAGE", "\"en\""
         buildConfigField "String", "DEFAULT_MODEL", "\"llama-3.2-1b-instruct-iq3_m.gguf\""
     }

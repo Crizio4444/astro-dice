@@ -16,8 +16,8 @@ android {
         applicationId "com.astrodice.app"
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "0.2"
         buildConfigField "String", "APP_LANGUAGE", "\"zh\""
         buildConfigField "String", "DEFAULT_MODEL", "\"qwen2.5-0.5b-instruct-iq3_m.gguf\""
     }

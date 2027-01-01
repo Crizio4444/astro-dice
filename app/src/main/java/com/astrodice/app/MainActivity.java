@@ -117,10 +117,17 @@ public class MainActivity extends Activity {
     private boolean showFavoritesOnly;
     private boolean rolling = false;
     private long rollSeq;
-    private long rollDeadline;
     private long shuffleDelay = 70;
     private String finalPlanet, finalSign, finalHouseNum;
     private Set<String> pendingExportIds;
+
+    private static final long AI_ROLL_TIMEOUT_MS = 8000;
+    private volatile boolean aiRollPending;
+    private volatile long aiRollSeq;
+    private volatile String aiRollPlanet;
+    private volatile String aiRollSign;
+    private volatile String aiRollHouse;
+    private final Object aiRollLock = new Object();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -163,6 +170,7 @@ public class MainActivity extends Activity {
         mainScroll = findViewById(R.id.main_scroll);
         etQuestion = findViewById(R.id.et_question);
         btnRoll = findViewById(R.id.btn_roll);
+        btnRoll.setText(t("✦ 掷 骰 子 ✦", "✦ Roll Dice ✦"));
         tvHistoryAll = findViewById(R.id.tv_history_all);
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
@@ -270,10 +278,21 @@ public class MainActivity extends Activity {
         resultCard.setVisibility(View.GONE);
         btnAiRetry.setVisibility(View.GONE);
         resetChatPanel();
+        btnRoll.setText(t("AI 正在掷骰…", "AI is rolling…"));
 
-        rollDeadline = System.currentTimeMillis() + 900 + random.nextInt(500);
+        synchronized (aiRollLock) {
+            aiRollPending = true;
+            aiRollSeq = rollSeq;
+            aiRollPlanet = null;
+            aiRollSign = null;
+            aiRollHouse = null;
+        }
+
         shuffleDelay = 70;
-        shuffleRunnable.run();
+        handler.post(shuffleRunnable);
+        requestAiRoll(rollSeq);
+
+        handler.postDelayed(() -> onAiRollTimeout(rollSeq), AI_ROLL_TIMEOUT_MS);
     }
 
     private final Runnable shuffleRunnable = new Runnable() {
@@ -288,26 +307,139 @@ public class MainActivity extends Activity {
             dicePlanetGlyph.setText(PLANET_GLYPHS[pi]);
             diceSignGlyph.setText(SIGN_GLYPHS[si]);
             diceHouseGlyph.setText(HOUSE_GLYPHS[hi]);
-            if (System.currentTimeMillis() < rollDeadline) {
-                shuffleDelay = Math.min(shuffleDelay + 9, 160);
-                handler.postDelayed(this, shuffleDelay);
-            } else {
-                int n = rollRandom.nextInt(RulesEngine.PLANETS.length * RulesEngine.SIGNS.length * RulesEngine.HOUSE_COUNT);
-                finalPlanet = RulesEngine.PLANETS[n / (RulesEngine.SIGNS.length * RulesEngine.HOUSE_COUNT)];
-                finalSign = RulesEngine.SIGNS[(n / RulesEngine.HOUSE_COUNT) % RulesEngine.SIGNS.length];
-                finalHouseNum = String.valueOf(n % RulesEngine.HOUSE_COUNT + 1);
-                dicePlanet.setText(finalPlanet);
-                diceSign.setText(finalSign);
-                diceHouse.setText(finalHouseNum);
-                dicePlanetGlyph.setText(PLANET_GLYPHS[indexOf(RulesEngine.PLANETS, finalPlanet)]);
-                diceSignGlyph.setText(SIGN_GLYPHS[indexOf(RulesEngine.SIGNS, finalSign)]);
-                diceHouseGlyph.setText(HOUSE_GLYPHS[Integer.parseInt(finalHouseNum) - 1]);
-                showResult(finalPlanet, finalSign, finalHouseNum);
-                rolling = false;
-                btnRoll.setEnabled(true);
+            synchronized (aiRollLock) {
+                if (aiRollPending && aiRollSeq == rollSeq) {
+                    shuffleDelay = Math.min(shuffleDelay + 9, 160);
+                    handler.postDelayed(this, shuffleDelay);
+                    return;
+                }
             }
+            finalizeRoll();
         }
     };
+
+    private void finalizeRoll() {
+        String planet, sign, houseNum;
+        synchronized (aiRollLock) {
+            if (aiRollPlanet != null && aiRollSign != null && aiRollHouse != null) {
+                planet = aiRollPlanet;
+                sign = aiRollSign;
+                houseNum = aiRollHouse;
+            } else {
+                int n = rollRandom.nextInt(RulesEngine.PLANETS.length * RulesEngine.SIGNS.length * RulesEngine.HOUSE_COUNT);
+                planet = RulesEngine.PLANETS[n / (RulesEngine.SIGNS.length * RulesEngine.HOUSE_COUNT)];
+                sign = RulesEngine.SIGNS[(n / RulesEngine.HOUSE_COUNT) % RulesEngine.SIGNS.length];
+                houseNum = String.valueOf(n % RulesEngine.HOUSE_COUNT + 1);
+            }
+        }
+        finalPlanet = planet;
+        finalSign = sign;
+        finalHouseNum = houseNum;
+        dicePlanet.setText(finalPlanet);
+        diceSign.setText(finalSign);
+        diceHouse.setText(finalHouseNum);
+        dicePlanetGlyph.setText(PLANET_GLYPHS[Math.max(0, indexOf(RulesEngine.PLANETS, finalPlanet))]);
+        diceSignGlyph.setText(SIGN_GLYPHS[Math.max(0, indexOf(RulesEngine.SIGNS, finalSign))]);
+        diceHouseGlyph.setText(HOUSE_GLYPHS[Math.max(0, Integer.parseInt(finalHouseNum) - 1)]);
+        btnRoll.setText(t("✦ 掷 骰 子 ✦", "✦ Roll Dice ✦"));
+        showResult(finalPlanet, finalSign, finalHouseNum);
+        rolling = false;
+        btnRoll.setEnabled(true);
+    }
+
+    private void requestAiRoll(final long seq) {
+        final String system = IS_EN
+                ? "You are the AstroDice roller. Pick randomly."
+                : "你是占星骰子的掷骰助手，请随机选择。";
+        final String user = IS_EN
+                ? "Randomly pick one planet, one zodiac sign, and one house (1-12). Output only one line in the format: Planet|Sign|House N. Example: Sun|Aries|House 1. No explanation."
+                : "请随机选择一颗行星、一个星座和一个宫位（1-12）。只输出一行，格式为：行星|星座|N宫。例如：太阳|白羊座|1宫。不要解释。";
+
+        if (isRemoteMode()) {
+            String url = getApiUrl();
+            String key = getApiKey();
+            String model = getApiModel();
+            if (url.isEmpty() || model.isEmpty()) {
+                onAiRollResult(seq, null, null, null);
+                return;
+            }
+            OpenAiClient.chatCompletion(url, key, model, buildRemoteMessages(system, user), 32, 1.0f,
+                    new OpenAiClient.Callback() {
+                        @Override
+                        public void onResult(String text) {
+                            applyAiRollResult(seq, text);
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            onAiRollResult(seq, null, null, null);
+                        }
+                    });
+            return;
+        }
+
+        String prompt = buildChatPrompt(system, user);
+        localAiClient.generate(prompt, new LocalAiClient.Callback() {
+            @Override
+            public void onResult(String text) {
+                applyAiRollResult(seq, text);
+            }
+
+            @Override
+            public void onError(String error) {
+                onAiRollResult(seq, null, null, null);
+            }
+        }, null);
+    }
+
+    private void applyAiRollResult(long seq, String text) {
+        String[] parts = parseAiRollResult(text);
+        if (parts != null) {
+            onAiRollResult(seq, parts[0], parts[1], parts[2]);
+        } else {
+            onAiRollResult(seq, null, null, null);
+        }
+    }
+
+    private String[] parseAiRollResult(String text) {
+        if (text == null) return null;
+        text = text.replace("```", "").replace("`", "").trim();
+        int pipe1 = text.indexOf('|');
+        int pipe2 = text.indexOf('|', pipe1 + 1);
+        if (pipe1 < 0 || pipe2 < 0) return null;
+        String planet = text.substring(0, pipe1).trim();
+        String sign = text.substring(pipe1 + 1, pipe2).trim();
+        String housePart = text.substring(pipe2 + 1).trim();
+        String houseNum = housePart.replaceAll("[^0-9]", "");
+        if (planet.isEmpty() || sign.isEmpty() || houseNum.isEmpty()) return null;
+        if (indexOf(RulesEngine.PLANETS, planet) < 0) return null;
+        if (indexOf(RulesEngine.SIGNS, sign) < 0) return null;
+        int h;
+        try {
+            h = Integer.parseInt(houseNum);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (h < 1 || h > RulesEngine.HOUSE_COUNT) return null;
+        return new String[]{planet, sign, String.valueOf(h)};
+    }
+
+    private void onAiRollResult(long seq, String planet, String sign, String houseNum) {
+        synchronized (aiRollLock) {
+            if (seq != rollSeq || !aiRollPending) return;
+            aiRollPending = false;
+            aiRollPlanet = planet;
+            aiRollSign = sign;
+            aiRollHouse = houseNum;
+        }
+    }
+
+    private void onAiRollTimeout(long seq) {
+        synchronized (aiRollLock) {
+            if (seq != rollSeq || !aiRollPending) return;
+            aiRollPending = false;
+        }
+    }
 
     private void showResult(String planet, String sign, String houseNum) {
         String question = etQuestion.getText().toString().trim();
@@ -1280,9 +1412,9 @@ public class MainActivity extends Activity {
             dicePlanet.setText(planet);
             diceSign.setText(sign);
             diceHouse.setText(houseNum);
-            dicePlanetGlyph.setText(PLANET_GLYPHS[indexOf(RulesEngine.PLANETS, planet)]);
-            diceSignGlyph.setText(SIGN_GLYPHS[indexOf(RulesEngine.SIGNS, sign)]);
-            diceHouseGlyph.setText(HOUSE_GLYPHS[Integer.parseInt(houseNum) - 1]);
+            dicePlanetGlyph.setText(PLANET_GLYPHS[Math.max(0, indexOf(RulesEngine.PLANETS, planet))]);
+            diceSignGlyph.setText(SIGN_GLYPHS[Math.max(0, indexOf(RulesEngine.SIGNS, sign))]);
+            diceHouseGlyph.setText(HOUSE_GLYPHS[Math.max(0, Integer.parseInt(houseNum) - 1)]);
         } catch (Exception ignored) {
         }
         String head;
@@ -1732,7 +1864,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < arr.length; i++) {
             if (arr[i].equals(v)) return i;
         }
-        return 0;
+        return -1;
     }
 
     private String t(String zh, String en) {
