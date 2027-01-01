@@ -704,23 +704,11 @@
                     android:textColor="#BBFFFFFF"
                     android:textSize="12sp" />
 
-                <EditText
-                    android:id="@+id/et_search_keywords"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/dice_bg"
-                    android:hint="@string/ai_search_keywords_hint"
-                    android:padding="10dp"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#66FFFFFF"
-                    android:textSize="13sp" />
-
                 <Button
                     android:id="@+id/btn_search_models"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/btn_bg_outline"
                     android:text="@string/btn_search_models"
                     android:textColor="#FFFFFF"
@@ -776,6 +764,32 @@
                     android:text="@string/btn_load_model"
                     android:textColor="#000000"
                     android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/ai_local_log_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ScrollView
+                    android:id="@+id/sv_local_model_log"
+                    android:layout_width="match_parent"
+                    android:layout_height="200dp"
+                    android:layout_marginTop="8dp"
+                    android:background="#0A0A0A">
+
+                    <TextView
+                        android:id="@+id/tv_local_model_log"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:padding="10dp"
+                        android:text="@string/ai_local_log_empty"
+                        android:textColor="#99FFFFFF"
+                        android:textSize="11sp" />
+                </ScrollView>
             </LinearLayout>
 
             <LinearLayout

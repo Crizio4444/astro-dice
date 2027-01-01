@@ -106,11 +106,12 @@ public class MainActivity extends Activity {
     private Button btnAiTest, btnAiSave;
     private TextView tvAiConfigStatus;
     private LinearLayout aiLocalPanel, aiRemotePanel;
-    private TextView tvLocalModelStatus, tvDeviceInfo, tvSearchStatus;
-    private EditText etSearchKeywords;
+    private TextView tvLocalModelStatus, tvDeviceInfo, tvSearchStatus, tvLocalModelLog;
     private Button btnGetDeviceInfo, btnSearchModels, btnLoadModel;
     private LinearLayout llSearchResults, llInstalledModels;
     private int selectedTab = 0;
+    private final StringBuilder localModelLog = new StringBuilder();
+    private static final int MAX_LOCAL_MODEL_LOG_LINES = 200;
 
     private String currentHistoryId, currentHead, currentCombo;
     private String currentPlanet, currentSign, currentHouse, currentQuestion;
@@ -221,7 +222,7 @@ public class MainActivity extends Activity {
         tvLocalModelStatus = findViewById(R.id.tv_local_model_status);
         tvDeviceInfo = findViewById(R.id.tv_device_info);
         tvSearchStatus = findViewById(R.id.tv_search_status);
-        etSearchKeywords = findViewById(R.id.et_search_keywords);
+        tvLocalModelLog = findViewById(R.id.tv_local_model_log);
         btnGetDeviceInfo = findViewById(R.id.btn_get_device_info);
         btnSearchModels = findViewById(R.id.btn_search_models);
         btnLoadModel = findViewById(R.id.btn_load_model);
@@ -379,14 +380,17 @@ public class MainActivity extends Activity {
         }
 
         String prompt = buildChatPrompt(system, user);
+        logLocalModelEvent(t("开始 AI 掷骰随机", "Start AI dice random"));
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
+                logLocalModelEvent(t("AI 掷骰随机完成", "AI dice random completed"));
                 applyAiRollResult(seq, text);
             }
 
             @Override
             public void onError(String error) {
+                logLocalModelEvent(t("AI 掷骰随机失败：", "AI dice random failed: ") + desensitizeError(error));
                 onAiRollResult(seq, null, null, null);
             }
         }, null);
@@ -527,21 +531,25 @@ public class MainActivity extends Activity {
         }
 
         tvAiStatus.setText(t("正在准备本地模型…", "Preparing local model…"));
+        logLocalModelEvent(t("准备本地模型…", "Preparing local model…"));
         localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
+                logLocalModelEvent(t("开始生成 AI 解读", "Start AI interpretation"));
                 String prompt = buildChatPrompt(systemPrompt(), userPrompt);
                 localAiClient.generate(prompt, new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {
                         tvAiStatus.setText(t("本地模型调用成功", "Local model call succeeded"));
+                        logLocalModelEvent(t("AI 解读生成完成", "AI interpretation completed"));
                         handleAiResult(seq, historyId, aiText);
                     }
 
                     @Override
                     public void onError(String error) {
                         tvAiStatus.setText(t("本地模型调用失败", "Local model call failed"));
+                        logLocalModelEvent(t("AI 解读生成失败：", "AI interpretation failed: ") + desensitizeError(error));
                         handleAiResult(seq, historyId, null);
                     }
                 }, percent -> {
@@ -549,12 +557,16 @@ public class MainActivity extends Activity {
                     String status = t("正在调用本地模型生成解读", "Generating with local model");
                     tvAiResult.setText(label + " " + percent + "%");
                     tvAiStatus.setText(status + " " + percent + "%");
+                    if (percent % 25 == 0) {
+                        logLocalModelEvent(t("生成进度", "Generation progress") + " " + percent + "%");
+                    }
                 });
             }
 
             @Override
             public void onError(String error) {
                 tvAiStatus.setText(t("本地模型准备失败", "Local model preparation failed"));
+                logLocalModelEvent(t("本地模型准备失败：", "Local model preparation failed: ") + desensitizeError(error));
                 handleAiResult(seq, historyId, null);
             }
         });
@@ -817,9 +829,11 @@ public class MainActivity extends Activity {
         }
 
         final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt(), detectTemplate(modelManager.getCurrentModelId()));
+        logLocalModelEvent(t("开始 AI 对话回复", "Start AI chat reply"));
         localAiClient.generate(prompt, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
+                logLocalModelEvent(t("AI 对话回复完成", "AI chat reply completed"));
                 text = cleanAiOutput(text);
                 pendingBubble.setText(text);
                 chatStore.addMessage(currentHistoryId, title, "assistant", text);
@@ -829,6 +843,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
+                logLocalModelEvent(t("AI 对话回复失败：", "AI chat reply failed: ") + desensitizeError(error));
                 String err = IS_EN ? "(AI reply failed: " + error + ")" : "（AI 回复失败：" + error + "）";
                 pendingBubble.setText(err);
                 chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
@@ -837,6 +852,9 @@ public class MainActivity extends Activity {
         }, percent -> {
             String label = t("正在生成", "Generating");
             pendingBubble.setText(label + " " + percent + "%");
+            if (percent % 25 == 0) {
+                logLocalModelEvent(t("对话生成进度", "Chat generation progress") + " " + percent + "%");
+            }
         });
     }
 
@@ -898,7 +916,6 @@ public class MainActivity extends Activity {
             etAiModel.setHint("Model name");
             btnAiTest.setText("Test");
             btnAiSave.setText("Save");
-            etSearchKeywords.setHint("Search keywords (leave empty for local recommendation)");
             btnGetDeviceInfo.setText("Get device info");
             btnSearchModels.setText("Search models");
             btnLoadModel.setText("Load current model");
@@ -1074,46 +1091,8 @@ public class MainActivity extends Activity {
         final DeviceProfiler.Profile profile = DeviceProfiler.profile(this);
         handler.post(() -> tvDeviceInfo.setText(formatDeviceInfo(profile)));
 
-        String manual = etSearchKeywords.getText().toString().trim();
-        final java.util.List<String> base = buildDefaultKeywords(profile);
-        if (!manual.isEmpty()) {
-            base.add(0, manual);
-            doSearch(base);
-            return;
-        }
-
-        tvSearchStatus.setText(t("正在用本地模型补充搜索关键词…", "Asking local model for extra keywords…"));
-        localAiClient.ensureModel(new LocalAiClient.Callback() {
-            @Override
-            public void onResult(String text) {
-                String prompt = IS_EN
-                        ? "You are a GGUF model selector for Android. Device: total RAM " + DeviceProfiler.formatSize(profile.totalRamBytes)
-                            + ", " + profile.cpuCores + " cores, max " + (profile.maxFreqKhz / 1000) + " MHz, ABI " + profile.abi
-                            + ", tier " + profile.tier
-                            + ". Suggest 1-2 extra HuggingFace search keywords for GGUF chat/instruct models that fit this device. A keyword looks like 'llama-3.2-1b-instruct q4_k_m'. Output only one keyword per line, no device name, no sentences, no explanation."
-                        : "你是安卓 GGUF 模型导购助手。设备：总内存 " + DeviceProfiler.formatSize(profile.totalRamBytes)
-                            + "，" + profile.cpuCores + " 核，最高频 " + (profile.maxFreqKhz / 1000) + " MHz，ABI " + profile.abi
-                            + "，性能等级 " + profile.tier
-                            + "。请再推荐 1-2 个适合该设备运行的 HuggingFace GGUF 聊天/指令模型的搜索关键词。关键词格式如 'qwen2.5-1.5b-instruct q4_k_m'。每行只输出一个关键词，不要输出设备名称、句子或解释。";
-                localAiClient.generate(prompt, new LocalAiClient.Callback() {
-                    @Override
-                    public void onResult(String text) {
-                        java.util.List<String> extra = parseKeywordLines(text);
-                        java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(base);
-                        merged.addAll(extra);
-                        doSearch(new java.util.ArrayList<>(merged));
-                    }
-                    @Override
-                    public void onError(String error) {
-                        doSearch(base);
-                    }
-                }, null);
-            }
-            @Override
-            public void onError(String error) {
-                doSearch(base);
-            }
-        });
+        java.util.List<String> base = buildDefaultKeywords(profile);
+        doSearch(base);
     }
 
     private String formatDeviceInfo(DeviceProfiler.Profile p) {
@@ -1176,28 +1155,6 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private java.util.List<String> parseKeywordLines(String text) {
-        return sanitizeKeywordLines(text == null ? "" : text);
-    }
-
-    private java.util.List<String> sanitizeKeywordLines(String text) {
-        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
-        if (text == null) return new java.util.ArrayList<>(set);
-        String[] lines = text.split("\n");
-        for (String line : lines) {
-            String kw = line.trim();
-            kw = kw.replaceAll("^[-\\d\\.\\*\\s`\"]+", "").replaceAll("[-\\s`\"]+$", "").trim();
-            if (kw.isEmpty()) continue;
-            if (kw.contains("|") || kw.contains(":") || kw.contains("，") || kw.contains(",")) continue;
-            if (containsChinese(kw)) continue;
-            kw = kw.replaceAll("[^a-zA-Z0-9._\\-\\s]", " ").replaceAll("\\s+", " ").trim();
-            if (kw.length() < 3 || kw.length() > 60) continue;
-            if (kw.matches("^[0-9\\s]+$")) continue;
-            set.add(kw);
-        }
-        return new java.util.ArrayList<>(set);
-    }
-
     private void doSearch(java.util.List<String> keywords) {
         java.util.List<String> clean = sanitizeKeywords(keywords);
         if (clean.isEmpty()) clean = defaultKeywords();
@@ -1221,8 +1178,7 @@ public class MainActivity extends Activity {
         llSearchResults.removeAllViews();
         if (models.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(t("未找到模型，请检查网络或手动输入关键词（如 qwen2.5-1.5b-instruct q4_k_m）",
-                    "No models found. Check network or enter keywords manually (e.g. llama-3.2-1b-instruct q4_k_m)"));
+            empty.setText(t("未找到模型，请检查网络后重试", "No models found. Check network and retry"));
             empty.setTextColor(0x88FFFFFF);
             empty.setTextSize(13);
             llSearchResults.addView(empty);
@@ -1307,19 +1263,61 @@ public class MainActivity extends Activity {
 
     private void loadCurrentModel() {
         tvLocalModelStatus.setText(t("正在加载当前模型…", "Loading current model…"));
+        logLocalModelEvent(t("正在加载模型…", "Loading model…"));
         localAiClient.ensureModel(new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 refreshLocalModelStatus();
+                logLocalModelEvent(t("模型加载成功", "Model loaded"));
                 toast(t("模型加载成功", "Model loaded"));
                 updateAiModelLabel();
             }
             @Override
             public void onError(String error) {
                 refreshLocalModelStatus();
+                logLocalModelEvent(t("模型加载失败：", "Failed to load model: ") + desensitizeError(error));
                 toast(t("模型加载失败：", "Failed to load model: ") + error);
             }
         });
+    }
+
+    private void logLocalModelEvent(String event) {
+        if (tvLocalModelLog == null) return;
+        String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date());
+        localModelLog.append("[").append(time).append("] ").append(event).append("\n");
+        trimLocalModelLog();
+        final String text = localModelLog.length() == 0 ? t("暂无日志", "No logs yet") : localModelLog.toString();
+        tvLocalModelLog.setText(text);
+        tvLocalModelLog.post(() -> {
+            View parent = (View) tvLocalModelLog.getParent();
+            if (parent instanceof ScrollView) {
+                ((ScrollView) parent).fullScroll(ScrollView.FOCUS_DOWN);
+            }
+        });
+    }
+
+    private void trimLocalModelLog() {
+        String[] lines = localModelLog.toString().split("\n");
+        if (lines.length <= MAX_LOCAL_MODEL_LOG_LINES) return;
+        int start = lines.length - MAX_LOCAL_MODEL_LOG_LINES;
+        StringBuilder sb = new StringBuilder();
+        for (int i = start; i < lines.length; i++) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(lines[i]);
+        }
+        localModelLog.setLength(0);
+        localModelLog.append(sb);
+    }
+
+    private String desensitizeError(String error) {
+        if (error == null) return "";
+        String e = error;
+        int idx = e.lastIndexOf('/');
+        if (idx >= 0) e = e.substring(idx + 1);
+        idx = e.lastIndexOf('\\');
+        if (idx >= 0) e = e.substring(idx + 1);
+        if (e.length() > 120) e = e.substring(0, 120) + "…";
+        return e;
     }
 
     private void updateAiModelLabel() {
