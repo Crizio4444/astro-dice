@@ -3,6 +3,7 @@
 #include <vector>
 #include <mutex>
 #include <thread>
+#include <algorithm>
 #include <android/log.h>
 
 #include "llama.h"
@@ -15,7 +16,7 @@
 struct LlamaSession {
     llama_model* model = nullptr;
     int n_batch = 512;
-    int n_ctx = 1024;
+    int n_ctx = 512;
     bool stop = false;
 };
 
@@ -87,7 +88,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
 
     const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
 
-    int n_threads = (int)std::thread::hardware_concurrency();
+    int n_threads = std::min((int)std::thread::hardware_concurrency(), 4);
     if (n_threads < 1) n_threads = 4;
 
     llama_context_params cparams = llama_context_default_params();
