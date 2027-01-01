@@ -52,12 +52,13 @@ public class ModelHubSearch {
     public static void search(final List<String> keywords, final String preferredSource,
                               final Callback callback) {
         new Thread(() -> {
+            boolean hasPreferred = preferredSource != null && preferredSource.startsWith("http");
             List<String> order = new ArrayList<>();
-            String preferred = preferredSource == null || preferredSource.isEmpty() ? HF_MIRROR : preferredSource;
-            if (!preferred.startsWith("http")) preferred = HF_MIRROR;
-            order.add(preferred);
-            for (String src : SOURCE_ORDER) {
-                if (!src.equals(preferred)) order.add(src);
+            if (hasPreferred) {
+                order.add(preferredSource);
+            } else {
+                order.add(HF_MIRROR);
+                order.add(HF);
             }
 
             String lastError = null;
@@ -68,13 +69,20 @@ public class ModelHubSearch {
                         postResult(callback, result, base);
                         return;
                     }
-                    lastError = "No .gguf files on " + base;
+                    lastError = sourceName(base) + ": " + "no .gguf files found";
                 } catch (Exception e) {
-                    lastError = base + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    lastError = sourceName(base) + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
                 }
             }
             postError(callback, lastError == null ? "Search failed" : lastError);
         }).start();
+    }
+
+    private static String sourceName(String url) {
+        if (url == null) return "?";
+        if (url.contains("hf-mirror")) return "hf-mirror";
+        if (url.contains("huggingface")) return "huggingface";
+        return url;
     }
 
     private static List<ModelInfo> searchOnSource(String baseUrl, List<String> keywords) throws Exception {

@@ -1266,7 +1266,7 @@ public class MainActivity extends Activity {
         java.util.List<String> clean = sanitizeKeywords(keywords);
         if (clean.isEmpty()) clean = defaultKeywords();
         String joined = TextUtils.join(", ", clean);
-        tvSearchStatus.setText(t("正在搜索：", "Searching: ") + joined);
+        tvSearchStatus.setText(t("正在用 ", "Searching with ") + sourceName(preferredSource) + t(" 搜索：", ": ") + joined);
         llSearchResults.removeAllViews();
         ModelHubSearch.search(clean, preferredSource, new ModelHubSearch.Callback() {
             @Override
