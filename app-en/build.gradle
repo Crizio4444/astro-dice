@@ -19,7 +19,7 @@ android {
         versionCode 3
         versionName "0.2"
         buildConfigField "String", "APP_LANGUAGE", "\"en\""
-        buildConfigField "String", "DEFAULT_MODEL", "\"qwen3-1.7b-instruct-q4_k_m.gguf\""
+        buildConfigField "String", "DEFAULT_MODEL", "\"qwen3-0.6b-q4_k_m.gguf\""
     }
 
     sourceSets {
