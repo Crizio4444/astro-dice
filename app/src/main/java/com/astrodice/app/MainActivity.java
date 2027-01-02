@@ -60,6 +60,9 @@ public class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_RULES = 102;
 
     private static final boolean IS_EN = "en".equals(BuildConfig.APP_LANGUAGE);
+    private static final int ACCENT = 0xFF2660BD;
+    private static final int ACCENT_TRANSLUCENT = 0xB32660BD;
+    private static final int GOLD = 0xFFC8A415;
 
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
@@ -1038,9 +1041,9 @@ public class MainActivity extends Activity {
         selectedTab = tab;
         mainScroll.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         aiConfigScroll.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
-        tvTabMain.setTextColor(tab == 0 ? 0xFFFFD700 : 0x88FFFFFF);
+        tvTabMain.setTextColor(tab == 0 ? ACCENT : 0x88FFFFFF);
         tvTabMain.setTypeface(null, tab == 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        tvTabAiConfig.setTextColor(tab == 1 ? 0xFFFFD700 : 0x88FFFFFF);
+        tvTabAiConfig.setTextColor(tab == 1 ? ACCENT : 0x88FFFFFF);
         tvTabAiConfig.setTypeface(null, tab == 1 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
     }
 
@@ -1346,7 +1349,7 @@ public class MainActivity extends Activity {
 
             TextView tvName = new TextView(this);
             tvName.setText(info.name);
-            tvName.setTextColor(0xFFFFD700);
+            tvName.setTextColor(ACCENT);
             tvName.setTextSize(13);
             tvName.setTypeface(null, android.graphics.Typeface.BOLD);
             row.addView(tvName);
@@ -1580,7 +1583,7 @@ public class MainActivity extends Activity {
 
                 TextView tvTitle = new TextView(this);
                 tvTitle.setText(title + (it.optString("ai").isEmpty() ? "" : "   ✦AI"));
-                tvTitle.setTextColor(0xFFFFD700);
+                tvTitle.setTextColor(ACCENT);
                 tvTitle.setTextSize(14);
                 tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
                 tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1588,7 +1591,7 @@ public class MainActivity extends Activity {
 
                 TextView chatMark = new TextView(this);
                 chatMark.setText(chatStore.hasSession(itemId) ? "💬" : "");
-                chatMark.setTextColor(0xFFFFD700);
+                chatMark.setTextColor(ACCENT);
                 chatMark.setTextSize(15);
                 chatMark.setPadding(dp(4), 0, dp(8), 0);
                 chatMark.setOnClickListener(v -> openHistory(it));
@@ -1597,7 +1600,7 @@ public class MainActivity extends Activity {
                 TextView star = new TextView(this);
                 boolean fav = it.optBoolean("fav", false);
                 star.setText(fav ? "★" : "☆");
-                star.setTextColor(fav ? 0xFFFFD700 : 0x88FFFFFF);
+                star.setTextColor(fav ? GOLD : 0x88FFFFFF);
                 star.setTextSize(18);
                 star.setOnClickListener(v -> {
                     historyStore.toggleFavorite(itemId);
