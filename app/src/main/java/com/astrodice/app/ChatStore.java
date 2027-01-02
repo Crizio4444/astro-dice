@@ -140,6 +140,12 @@ public class ChatStore {
 
     public String toPrompt(String historyId, String systemPrompt, String template) {
         JSONArray messages = messages(historyId);
+        if (messages.length() > 0) {
+            JSONObject first = messages.optJSONObject(0);
+            if (first != null && "system".equals(first.optString("role"))) {
+                systemPrompt = first.optString("content", systemPrompt);
+            }
+        }
         StringBuilder sb = new StringBuilder();
         if ("llama3".equals(template)) {
             sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n")

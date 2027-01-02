@@ -517,6 +517,20 @@ public class MainActivity extends Activity {
         // Trim and collapse whitespace
         text = text.trim();
         text = text.replaceAll("\\n\\s*\\n", "\\n");
+        // Strip model-generated "生成解读：" prefix and any echoed context before it
+        int genIdx = text.indexOf("生成解读");
+        if (genIdx >= 0) {
+            int start = genIdx + "生成解读".length();
+            while (start < text.length()) {
+                char c = text.charAt(start);
+                if (c == '：' || c == ':' || Character.isWhitespace(c)) {
+                    start++;
+                } else {
+                    break;
+                }
+            }
+            text = text.substring(start).trim();
+        }
         String stopped = text;
         // Filter meta/explanation lines and numbered list items
         String[] metaPhrases = {
@@ -610,7 +624,7 @@ public class MainActivity extends Activity {
             }
             sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
             sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
-            sb.append("请用中文回复。");
+            sb.append("请用中文回复。即使用户用其他语言提问，也请用中文回答。");
         }
         return sb.toString();
     }
@@ -782,6 +796,8 @@ public class MainActivity extends Activity {
 
     private TextView addChatMessageView(String role, String content) {
         LinearLayout row = new LinearLayout(this);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(6), 0, dp(6));
 
