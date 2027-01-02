@@ -155,6 +155,9 @@ public class MainActivity extends Activity {
         historyStore = new HistoryStore(this);
         chatStore = new ChatStore(this);
         docxExporter = new DocxExporter(rulesEngine, chatStore);
+        if (!sp().contains("ai_output_length")) {
+            sp().edit().putString("ai_output_length", "max").apply();
+        }
 
         dicePlanet = findViewById(R.id.dice_planet);
         diceSign = findViewById(R.id.dice_sign);
@@ -602,16 +605,14 @@ public class MainActivity extends Activity {
             sb.append(trimmed);
         }
         String result = sb.toString().trim();
+        int maxChars = getMaxDisplayChars();
         // Fallback to the stop-truncated text if meta-filtering removed everything
         if (result.isEmpty() && !stopped.isEmpty()) {
             result = stopped;
-            if (result.length() > 300) {
-                result = result.substring(0, 300) + "…";
-            }
         }
-        // Limit length
-        if (result.length() > 300) {
-            result = result.substring(0, 300) + "…";
+        // Limit length by token budget, not a fixed small cap
+        if (result.length() > maxChars) {
+            result = result.substring(0, maxChars) + "…";
         }
         return result;
     }
@@ -624,11 +625,15 @@ public class MainActivity extends Activity {
                 sb.append("Give only one concise sentence interpreting the dice. ");
             } else if (maxTokens <= 128) {
                 sb.append("Write one plain-text paragraph (2-3 sentences, ~60 words) interpreting the dice. ");
-            } else {
+            } else if (maxTokens <= 256) {
                 sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. ");
+            } else {
+                sb.append("Write one complete plain-text paragraph interpreting the dice. About 150-250 words, with a summary followed by details. ");
             }
             sb.append("Do not use markdown, code blocks, lists, bullets, special tokens, or meta instructions. ");
             sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
+            sb.append("You must finish the interpretation within the token budget and not end with ellipses or a half sentence. ");
+            sb.append("Current token budget: about ").append(maxTokens).append(" tokens. ");
             sb.append("Reply in English only.");
         } else {
             sb.append("你是占星骰子解读者。 ");
@@ -636,11 +641,15 @@ public class MainActivity extends Activity {
                 sb.append("只写一句话给出结论。 ");
             } else if (maxTokens <= 128) {
                 sb.append("根据骰面写一段中文解读（2-3 句，约 60 字）。 ");
-            } else {
+            } else if (maxTokens <= 256) {
                 sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节。 ");
+            } else {
+                sb.append("根据骰面写一段完整的中文解读（200-400 字），先概括整体含义，再补充细节。 ");
             }
             sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
             sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
+            sb.append("你必须在给出的 token 预算内写完，不要以省略号或半截句结尾。 ");
+            sb.append("当前输出上限约 ").append(maxTokens).append(" tokens。 ");
             sb.append("请用中文回复。即使用户用其他语言提问，也请用中文回答。");
         }
         return sb.toString();
@@ -867,7 +876,13 @@ public class MainActivity extends Activity {
         if ("balanced".equals(saved)) return 128;
         if ("quality".equals(saved)) return 256;
         if ("max".equals(saved)) return 512;
-        return 256;
+        return 512;
+    }
+
+    private int getMaxDisplayChars() {
+        int tokens = getAiMaxTokens();
+        int chars = IS_EN ? Math.round(tokens * 1.2f) : Math.round(tokens * 2.0f);
+        return Math.max(300, Math.min(chars, 1200));
     }
 
     private void updateAiModelLabel() {

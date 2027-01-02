@@ -37,7 +37,7 @@
 - UI 全部在 `res/layout/activity_main.xml`（一个 378 行的 ScrollView 大布局）+ `res/drawable/` 几个 shape XML；主题见 `res/values/themes.xml`，整体黑白主题。字符串基本硬编码在 Java/布局里，`strings.xml` 没什么内容。
 - 解读引擎：启动时 `loadRules()` 校验 rules.json 并预建查表缓存（planetMap/signMap/houseMap、12×12 庙旺矩阵、12×12 相位矩阵），之后掷骰全流程查表取数，不要在热路径上重新解析 JSON。
 - 掷骰随机性分两层：滚动动画的换面用普通 `Random`（纯视觉），**最终结果在动画停定那一刻用 `SecureRandom` 一次性抽 1~1728 再拆成三颗骰**——不要在点击瞬间预抽。动画减速节奏：间隔 70ms 起逐帧 +9ms 至 160ms 封顶。
-- AI 请求参数：system prompt 按中英文分别构建，不再要求输出“宜/忌”；`max_tokens` 默认 256，最终展示上限约 300 字；调用 `LocalAiClient` 经 llama.cpp JNI 在本地生成。Qwen3 若输出 `<|think|>` 思考块会在 Java 层剥离，而不是列为停止序列。
+- AI 请求参数：system prompt 按中英文分别构建，不再要求输出“宜/忌”；`max_tokens` 默认 512（`ai_output_length` 默认 `max`），最终展示上限按 token 预算动态计算（中文约 token×2，英文约 token×1.2，最高 1200 字）；调用 `LocalAiClient` 经 llama.cpp JNI 在本地生成。Qwen3 若输出 `<|think|>` 思考块会在 Java 层剥离，而不是列为停止序列。
 - 本地模型运行参数（质量优先，适配 8 核 / 7GB 可用内存）：JNI 层上下文 `n_ctx` 默认 2048 并按 prompt 长度动态取大；推理线程 `min(核心数, 6)`；采样器使用基于时间的随机种子。
 - 本地模型文件：`app/src/main/assets/models/` 与 `app-en/src/main/assets/models/` 中的 `.gguf` 由 `BuildConfig.DEFAULT_MODEL` 指定，已加入 `.gitignore` 不进入版本库。
 - 历史记录存 SharedPreferences（上限 100 条），AI 综合返回后写回对应条目并标 ✦AI；点历史条目可还原骰面。
