@@ -155,9 +155,8 @@ public class MainActivity extends Activity {
         historyStore = new HistoryStore(this);
         chatStore = new ChatStore(this);
         docxExporter = new DocxExporter(rulesEngine, chatStore);
-        if (!sp().contains("ai_output_length")) {
-            sp().edit().putString("ai_output_length", "quality").apply();
-        }
+        // 目前无档位 UI，统一重置为 quality 档位，避免旧版本残留的 max 档位导致 0.6B 模型超时
+        sp().edit().putString("ai_output_length", "quality").apply();
 
         dicePlanet = findViewById(R.id.dice_planet);
         diceSign = findViewById(R.id.dice_sign);
@@ -669,6 +668,7 @@ public class MainActivity extends Activity {
         android.util.Log.d("ASTRO_AI_RAW", "raw=" + result);
         result = cleanAiOutput(result);
         if (result == null || result.isEmpty()) {
+            android.util.Log.w("ASTRO_AI", "AI output was empty after cleaning");
             if (historyId.equals(currentHistoryId)) {
                 tvAiResult.setText(t("AI 解读生成失败", "AI interpretation failed"));
                 btnAiRetry.setVisibility(View.VISIBLE);

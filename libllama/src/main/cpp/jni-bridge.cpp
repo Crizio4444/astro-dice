@@ -31,6 +31,7 @@ Java_com_astrodice_app_LlamaBridge_nativeLoadModel(JNIEnv* env, jclass /*clazz*/
 
     std::lock_guard<std::mutex> lock(g_mutex);
 
+    g_session.stop = false;
     if (g_session.model) {
         llama_model_free(g_session.model);
         g_session = LlamaSession();
@@ -94,6 +95,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
 
     std::lock_guard<std::mutex> lock(g_mutex);
 
+    g_session.stop = false;
     jstring out = nullptr;
     const char* error = nullptr;
     llama_context* ctx = nullptr;
