@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
         text = text.replaceAll("<\\|think\\|>[\\s\\S]*?<\\|/think\\|>", "");
         // Globally remove special/control tokens and their common malformed variants
         String[] stopTokens = {
-                "<|im_end|>", "</im_end|>", "<|/im_end|>", "<|im_start|>", "<|/im_start|>",
+                "<|im_end|>", "</im_end|>", "<|/im_end|>", "<im_end|>", "<|im_start|>", "<|/im_start|>",
                 "<|end|>", "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
                 "<|begin_of_text|>", "<|user|>", "<|assistant|>", "<end_of_turn>", "<start_of_turn>"
         };

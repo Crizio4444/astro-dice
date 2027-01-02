@@ -43,8 +43,12 @@ public final class PromptFormatter {
             return system + "\n" + user + "\n";
         }
         // qwen3 / qwen2 / fallback
+        String userSuffix = "";
+        if ("qwen3".equals(template) && !user.trim().endsWith("/no_think") && !user.trim().endsWith("/think")) {
+            userSuffix = " /no_think";
+        }
         return "<|im_start|>system\n" + system + "<|im_end|>\n"
-                + "<|im_start|>user\n" + user + "<|im_end|>\n"
+                + "<|im_start|>user\n" + user + userSuffix + "<|im_end|>\n"
                 + "<|im_start|>assistant\n";
     }
 
