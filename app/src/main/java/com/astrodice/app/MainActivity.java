@@ -608,9 +608,31 @@ public class MainActivity extends Activity {
         // Trim and collapse whitespace
         text = text.trim();
         text = text.replaceAll("\\n\\s*\\n", "\\n");
-        // Remove repeated paragraphs/sentences globally
+        // Filter meta/explanation lines and numbered list items
+        String[] metaPhrases = {
+                "段解释", "词汇选择", "逻辑构建", "文本可视化", "解释部分", "解释关键词",
+                "1 段", "2 段", "3 段", "注：", "建议：", "说明："
+        };
         String[] parts = text.split("\\n");
         StringBuilder sb = new StringBuilder();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) continue;
+            boolean meta = false;
+            for (String p : metaPhrases) {
+                if (trimmed.contains(p)) {
+                    meta = true;
+                    break;
+                }
+            }
+            if (meta) continue;
+            if (trimmed.matches("^\\d+[\\.、].*")) continue;
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(trimmed);
+        }
+        // Remove repeated paragraphs/sentences globally
+        parts = sb.toString().split("\\n");
+        sb = new StringBuilder();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (String part : parts) {
             String trimmed = part.trim();
@@ -628,23 +650,61 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private String systemPrompt() {
-        if (IS_EN) {
-            return "You are an astrological dice interpreter in the AstroDice system. "
-                    + "Three dice: Planet = core energy, Sign = flavor/modulation, House = life domain. "
-                    + "Weave the three symbols into one flowing river-like narrative. "
-                    + "Output only the interpretation as a single plain-text paragraph: 2-3 concise sentences (~60 words). "
-                    + "End with one Do and one Don't. "
-                    + "Do not use markdown, code blocks, think tags, XML tags, lists, bullets, or special tokens. "
-                    + "Do not explain the rules, apologize, repeat sentences, or show your reasoning. "
-                    + "Reply in English.";
+    private int modelSizeTier(String modelId) {
+        String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
+        try {
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*b");
+            java.util.regex.Matcher m = p.matcher(text);
+            if (m.find()) {
+                float size = Float.parseFloat(m.group(1));
+                if (size <= 1.0f) return 1;
+                if (size <= 3.0f) return 2;
+                return 3;
+            }
+        } catch (Exception ignored) {
         }
-        return "你是「占星骰子·一条河」体系的解读者。三颗骰子：行星=水性，星座=流法，宫位=归处。"
-                + "把三颗骰子的意象融成一条河的叙事，只输出 1 段纯文本解读（50-80 字），不要分条、不要列表。"
-                + "先一句话概括，再一句细节，最后一句宜/忌建议。"
-                + "不要使用 markdown、代码块、<|think|> 等标签或 <|im_end|> 等特殊标记。"
-                + "不要解释规则、不要道歉、不要重复句子、不要展示思考过程。"
-                + "请用中文回复。";
+        if (text.contains("lfm") || text.contains("phi-mini") || text.contains("tiny")) return 1;
+        if (text.contains("phi") || text.contains("gemma-2b")) return 2;
+        return 2;
+    }
+
+    private String buildSystemPrompt(int maxTokens, String modelId) {
+        int tier = modelSizeTier(modelId);
+        StringBuilder sb = new StringBuilder();
+        if (IS_EN) {
+            sb.append("You are AstroDice, an astrological dice interpreter. ");
+            if (maxTokens <= 64) {
+                sb.append("Give only one concise sentence interpreting the dice. ");
+            } else if (maxTokens <= 128) {
+                sb.append("Write one plain-text paragraph (2-3 sentences, ~60 words) interpreting the dice. End with one Do and one Don't. ");
+            } else {
+                sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. End with one Do and one Don't. ");
+            }
+            if (tier >= 2) {
+                sb.append("Do not use markdown, code blocks, lists, bullets, or special tokens. ");
+                sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
+            }
+            sb.append("Reply in English only.");
+        } else {
+            sb.append("你是占星骰子解读者。 ");
+            if (maxTokens <= 64) {
+                sb.append("只写一句话给出结论。 ");
+            } else if (maxTokens <= 128) {
+                sb.append("根据骰面写一段中文解读（2-3 句，约 60 字），最后给一句宜/忌建议。 ");
+            } else {
+                sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节，最后给一句宜/忌建议。 ");
+            }
+            if (tier >= 2) {
+                sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记。 ");
+                sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
+            }
+            sb.append("请用中文回复。");
+        }
+        return sb.toString();
+    }
+
+    private String systemPrompt() {
+        return buildSystemPrompt(getAiMaxTokens(), modelManager.getCurrentModelId());
     }
 
     private String buildChatPrompt(String system, String user) {

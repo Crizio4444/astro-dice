@@ -47,7 +47,7 @@ public class ModelHubSearch {
     public static final String HF = "https://huggingface.co";
     private static final String[] SOURCE_ORDER = {HF_MIRROR, HF};
     private static final int MAX_REPOS = 5;
-    private static final int MAX_FILES_PER_REPO = 2;
+    private static final int MAX_FILES_PER_REPO = 1;
 
     public static void search(final List<String> keywords, final String preferredSource,
                               final Callback callback) {
@@ -104,7 +104,7 @@ public class ModelHubSearch {
             }
         }
 
-        List<ModelInfo> result = new ArrayList<>();
+        LinkedHashMap<String, ModelInfo> result = new LinkedHashMap<>();
         for (JSONObject obj : repos.values()) {
             String modelId = obj.optString("modelId", "");
             JSONArray siblings = obj.optJSONArray("siblings");
@@ -131,6 +131,8 @@ public class ModelHubSearch {
             int count = 0;
             for (String path : ggufPaths) {
                 if (count >= MAX_FILES_PER_REPO) break;
+                String normKey = normalizeKey(modelId, path);
+                if (result.containsKey(normKey)) continue;
                 ModelInfo info = new ModelInfo();
                 info.repoId = modelId;
                 info.fileName = path;
@@ -140,11 +142,11 @@ public class ModelHubSearch {
                 info.downloadUrl = baseUrl + "/" + modelId + "/resolve/main/" + path;
                 info.source = baseUrl;
                 detectTemplate(info);
-                result.add(info);
+                result.put(normKey, info);
                 count++;
             }
         }
-        return result;
+        return new ArrayList<>(result.values());
     }
 
     private static int quantScore(String path) {
@@ -178,6 +180,13 @@ public class ModelHubSearch {
             info.language = "en";
             info.template = "llama3";
         }
+    }
+
+    private static String normalizeKey(String repoId, String fileName) {
+        String r = repoId == null ? "" : repoId.toLowerCase(Locale.US);
+        String f = fileName == null ? "" : fileName.toLowerCase(Locale.US);
+        if (f.endsWith(".gguf")) f = f.substring(0, f.length() - 5);
+        return r + "/" + f;
     }
 
     private static String sanitizeId(String raw) {
