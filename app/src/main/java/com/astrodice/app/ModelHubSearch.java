@@ -49,7 +49,7 @@ public class ModelHubSearch {
     public static final String HF_MIRROR = "https://hf-mirror.com";
     public static final String HF = "https://huggingface.co";
     public static final String MODELSCOPE = "https://www.modelscope.cn";
-    private static final String[] SOURCE_ORDER = {HF_MIRROR, HF, MODELSCOPE};
+    private static final String[] SOURCE_ORDER = {MODELSCOPE, HF_MIRROR, HF};
     private static final int MAX_REPOS = 5;
     private static final int MAX_FILES_PER_REPO = 1;
 

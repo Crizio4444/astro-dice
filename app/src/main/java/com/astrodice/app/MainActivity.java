@@ -1310,7 +1310,7 @@ public class MainActivity extends Activity {
         final java.util.List<String> base = buildDefaultKeywords(profile);
         tvSearchStatus.setText(t("正在探测最佳搜索源…", "Probing best search source…"));
         logLocalModelEvent(t("正在探测最佳搜索源…", "Probing best search source…"));
-        java.util.List<String> candidates = java.util.Arrays.asList(ModelHubSearch.HF_MIRROR, ModelHubSearch.HF, ModelHubSearch.MODELSCOPE);
+        java.util.List<String> candidates = java.util.Arrays.asList(ModelHubSearch.MODELSCOPE, ModelHubSearch.HF_MIRROR, ModelHubSearch.HF);
         SourceSelector.selectBestSource(candidates, new SourceSelector.Callback() {
             @Override
             public void onResult(String source, int latencyMs) {
