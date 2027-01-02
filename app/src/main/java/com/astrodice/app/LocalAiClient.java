@@ -15,15 +15,19 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LocalAiClient {
 
     private static final String BUILT_IN_MODEL_ID = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
     private static final String BUILT_IN_ASSET = "models/" + BuildConfig.DEFAULT_MODEL;
-    private static final int DEFAULT_MAX_TOKENS = 128;
     private static final float TEMPERATURE = 0.6f;
     private static final long GENERATE_TIMEOUT_MS = 90000;
     private static final String[] STOP_SEQUENCES = {
@@ -36,10 +40,11 @@ public class LocalAiClient {
     private final ModelManager modelManager;
     private final Handler handler;
     private final ExecutorService executor;
+    private final ScheduledExecutorService timeoutExecutor;
 
     private boolean modelLoaded = false;
     private boolean preparing = false;
-    private final java.util.List<Callback> pendingCallbacks = new java.util.ArrayList<>();
+    private final List<Callback> pendingCallbacks = new ArrayList<>();
 
     public interface Callback {
         void onResult(String text);
@@ -51,14 +56,7 @@ public class LocalAiClient {
         this.modelManager = modelManager;
         this.handler = new Handler(Looper.getMainLooper());
         this.executor = Executors.newSingleThreadExecutor();
-    }
-
-    public boolean isModelReady() {
-        return modelLoaded;
-    }
-
-    public boolean isPreparing() {
-        return preparing;
+        this.timeoutExecutor = Executors.newSingleThreadScheduledExecutor();
     }
 
     public synchronized void ensureModel(final Callback callback) {
@@ -103,7 +101,7 @@ public class LocalAiClient {
             final String finalError = error;
             synchronized (LocalAiClient.this) {
                 preparing = false;
-                final java.util.List<Callback> listeners = new java.util.ArrayList<>(pendingCallbacks);
+                final List<Callback> listeners = new ArrayList<>(pendingCallbacks);
                 pendingCallbacks.clear();
                 handler.post(() -> {
                     for (Callback cb : listeners) {
@@ -145,28 +143,27 @@ public class LocalAiClient {
             handler.post(() -> mainProgress.onProgress(0));
         }
         final AtomicBoolean finished = new AtomicBoolean(false);
+        final ScheduledFuture<?>[] timeoutFuture = new ScheduledFuture<?>[1];
         executor.execute(() -> {
             try {
                 String result = LlamaBridge.nativeGenerate(prompt, tokens, TEMPERATURE, STOP_SEQUENCES, mainProgress);
                 if (finished.getAndSet(true)) return;
+                if (timeoutFuture[0] != null) timeoutFuture[0].cancel(false);
                 final String trimmed = result == null ? "" : result.trim();
                 handler.post(() -> callback.onResult(trimmed));
             } catch (Exception e) {
                 if (finished.getAndSet(true)) return;
+                if (timeoutFuture[0] != null) timeoutFuture[0].cancel(false);
                 final String err = e.getMessage() == null ? "本地生成失败" : e.getMessage();
                 handler.post(() -> callback.onError(err));
             }
         });
-        new Thread(() -> {
-            try {
-                Thread.sleep(GENERATE_TIMEOUT_MS);
-            } catch (InterruptedException ignored) {
-            }
+        timeoutFuture[0] = timeoutExecutor.schedule(() -> {
             if (!finished.getAndSet(true)) {
                 LlamaBridge.nativeStop();
                 handler.post(() -> callback.onError("本地模型生成超时"));
             }
-        }).start();
+        }, GENERATE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
     }
 
     public void stop() {
@@ -178,32 +175,47 @@ public class LocalAiClient {
         modelLoaded = false;
     }
 
+    public void shutdown() {
+        timeoutExecutor.shutdownNow();
+        executor.shutdownNow();
+    }
+
     private void copyAssetModel(File outFile) throws Exception {
         outFile.getParentFile().mkdirs();
-        AssetManager am = context.getAssets();
-        try (InputStream in = am.open(BUILT_IN_ASSET);
-             FileOutputStream out = new FileOutputStream(outFile)) {
-            copyStream(in, out);
-            return;
-        } catch (IOException ignored) {
-        }
-
-        FileOutputStream out = new FileOutputStream(outFile);
-        boolean any = false;
-        int idx = 0;
-        while (true) {
-            String partName = BUILT_IN_ASSET + ".part" + idx;
-            try (InputStream in = am.open(partName)) {
+        File tmp = new File(outFile.getParentFile(), outFile.getName() + ".tmp");
+        try {
+            AssetManager am = context.getAssets();
+            boolean copied = false;
+            try (InputStream in = am.open(BUILT_IN_ASSET);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
                 copyStream(in, out);
-                any = true;
-            } catch (IOException e) {
-                break;
+                copied = true;
+            } catch (IOException ignored) {
             }
-            idx++;
-        }
-        out.close();
-        if (!any) {
-            throw new IOException("Model asset not found: " + BUILT_IN_ASSET);
+            if (!copied) {
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    int idx = 0;
+                    while (true) {
+                        String partName = BUILT_IN_ASSET + ".part" + idx;
+                        try (InputStream in = am.open(partName)) {
+                            copyStream(in, out);
+                            copied = true;
+                        } catch (IOException e) {
+                            break;
+                        }
+                        idx++;
+                    }
+                }
+                if (!copied) {
+                    throw new IOException("Model asset not found: " + BUILT_IN_MODEL_ID);
+                }
+            }
+            if (!tmp.renameTo(outFile)) {
+                throw new IOException("Failed to rename model file to " + outFile.getName());
+            }
+        } catch (Exception e) {
+            tmp.delete();
+            throw e;
         }
     }
 

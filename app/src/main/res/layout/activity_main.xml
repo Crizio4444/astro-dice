@@ -569,7 +569,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="18dp"
                 android:layout_marginBottom="8dp"
-                android:text="✦ by Criz · AGPL3 开源 ✦"
+                android:text="@string/text_footer"
                 android:textColor="#44FFFFFF"
                 android:textSize="11sp" />
         </LinearLayout>

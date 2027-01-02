@@ -28,4 +28,5 @@
     <string name="text_23">Clear</string>
     <string name="text_24">Export favorites</string>
     <string name="text_25">Open source ✦</string>
+    <string name="text_footer">✦ by Criz · AGPL3 Open Source ✦</string>
 </resources>

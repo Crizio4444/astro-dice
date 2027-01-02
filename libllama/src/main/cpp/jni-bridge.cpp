@@ -52,6 +52,14 @@ Java_com_astrodice_app_LlamaBridge_nativeLoadModel(JNIEnv* env, jclass /*clazz*/
     return JNI_TRUE;
 }
 
+static void throwRuntimeException(JNIEnv* env, const char* msg) {
+    jclass exClass = env->FindClass("java/lang/RuntimeException");
+    if (exClass != nullptr) {
+        env->ThrowNew(exClass, msg);
+        env->DeleteLocalRef(exClass);
+    }
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         JNIEnv* env,
@@ -62,7 +70,10 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         jobjectArray jstopSequences,
         jobject callback) {
     const char* prompt_cstr = env->GetStringUTFChars(jprompt, nullptr);
-    if (prompt_cstr == nullptr) return env->NewStringUTF("");
+    if (prompt_cstr == nullptr) {
+        throwRuntimeException(env, "Empty prompt");
+        return nullptr;
+    }
     std::string prompt(prompt_cstr);
     env->ReleaseStringUTFChars(jprompt, prompt_cstr);
 
@@ -83,131 +94,153 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
 
     std::lock_guard<std::mutex> lock(g_mutex);
 
-    if (g_session.model == nullptr) {
-        return env->NewStringUTF("");
-    }
-
-    const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
-
-    int n_threads = std::min((int)std::thread::hardware_concurrency(), 6);
-    if (n_threads < 1) n_threads = 6;
-
-    llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = std::max(g_session.n_ctx, (int)prompt.size() + maxTokens + 64);
-    cparams.n_batch = g_session.n_batch;
-    cparams.n_ubatch = g_session.n_batch;
-    cparams.n_threads = n_threads;
-    cparams.n_threads_batch = n_threads;
-
-    llama_context* ctx = llama_init_from_model(g_session.model, cparams);
-    if (ctx == nullptr) {
-        LOGE("Failed to create context");
-        return env->NewStringUTF("");
-    }
-
-    // Tokenize prompt
-    std::vector<llama_token> tokens;
-    tokens.resize(prompt.size() + 16);
-    int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
-    if (n_tokens < 0) {
-        tokens.resize(-n_tokens);
-        n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
-    }
-    tokens.resize(n_tokens);
-
-    // Build sampler: top-k -> top-p -> repeat penalty -> temperature -> dist
-    llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
-    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, 1.1f, 0.0f, 0.0f));
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
-    llama_sampler_chain_add(sampler, llama_sampler_init_dist((int)time(nullptr)));
-
-    g_session.stop = false;
-    std::string result;
-    int n_cur = (int)tokens.size();
-
-    // Progress callback
-    jmethodID progressMethod = nullptr;
+    jstring out = nullptr;
+    const char* error = nullptr;
+    llama_context* ctx = nullptr;
+    llama_sampler* sampler = nullptr;
     jclass callbackClass = nullptr;
-    if (callback != nullptr) {
-        callbackClass = env->GetObjectClass(callback);
-        if (callbackClass != nullptr) {
-            progressMethod = env->GetMethodID(callbackClass, "onProgress", "(I)V");
-        }
+    jmethodID progressMethod = nullptr;
+
+    if (g_session.model == nullptr) {
+        error = "Model not loaded";
+        goto finish;
     }
 
-    // Decode prompt in batches; report first 50% of progress here
-    for (size_t i = 0; i < tokens.size(); ) {
-        size_t batch_size = std::min(tokens.size() - i, (size_t)g_session.n_batch);
-        llama_batch batch = llama_batch_init((int)batch_size, 0, 1);
-        for (size_t j = 0; j < batch_size; ++j) {
-            common_batch_add(batch, tokens[i + j], (int)(i + j), {0}, false);
-        }
-        batch.logits[batch.n_tokens - 1] = 1;
-        int ret = llama_decode(ctx, batch);
-        llama_batch_free(batch);
-        if (ret != 0) {
-            llama_sampler_free(sampler);
-            llama_free(ctx);
-            return env->NewStringUTF("");
-        }
-        i += batch_size;
-        if (progressMethod != nullptr && callback != nullptr) {
-            int percent = (int)(i * 50LL / tokens.size());
-            if (percent > 49) percent = 49;
-            env->CallVoidMethod(callback, progressMethod, percent);
-        }
-    }
+    {
+        const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
 
-    // Generate tokens
-    for (int i = 0; i < maxTokens && !g_session.stop; ++i) {
-        llama_token new_token_id = llama_sampler_sample(sampler, ctx, -1);
+        int n_threads = std::min((int)std::thread::hardware_concurrency(), 6);
+        if (n_threads < 1) n_threads = 6;
 
-        if (llama_vocab_is_eog(vocab, new_token_id)) {
-            break;
+        llama_context_params cparams = llama_context_default_params();
+        int requestedCtx = std::max(g_session.n_ctx, (int)prompt.size() + maxTokens + 64);
+        if (requestedCtx > 4096) requestedCtx = 4096;  // cap to avoid runaway allocation
+        cparams.n_ctx = requestedCtx;
+        cparams.n_batch = g_session.n_batch;
+        cparams.n_ubatch = g_session.n_batch;
+        cparams.n_threads = n_threads;
+        cparams.n_threads_batch = n_threads;
+
+        ctx = llama_init_from_model(g_session.model, cparams);
+        if (ctx == nullptr) {
+            LOGE("Failed to create context");
+            error = "Failed to create llama context";
+            goto finish;
         }
 
-        char piece[256];
-        int n = llama_token_to_piece(vocab, new_token_id, piece, sizeof(piece), 0, true);
-        if (n > 0) {
-            result.append(piece, n);
+        // Tokenize prompt
+        std::vector<llama_token> tokens;
+        tokens.resize(prompt.size() + 16);
+        int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
+        if (n_tokens < 0) {
+            tokens.resize(-n_tokens);
+            n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
         }
+        if (n_tokens < 0) {
+            error = "Failed to tokenize prompt";
+            goto finish;
+        }
+        tokens.resize(n_tokens);
 
-        // Check stop sequences (substring match to handle trailing whitespace / newlines)
-        bool stopped = false;
-        for (const auto& stop : stop_seqs) {
-            if (stop.empty()) continue;
-            size_t pos = result.find(stop);
-            if (pos != std::string::npos) {
-                result.resize(pos);
-                stopped = true;
-                break;
+        // Build sampler: top-k -> top-p -> repeat penalty -> temperature -> dist
+        sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
+        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, 1.1f, 0.0f, 0.0f));
+        llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(sampler, llama_sampler_init_dist((int)time(nullptr)));
+
+        g_session.stop = false;
+        std::string result;
+        int n_cur = (int)tokens.size();
+
+        // Progress callback
+        if (callback != nullptr) {
+            callbackClass = env->GetObjectClass(callback);
+            if (callbackClass != nullptr) {
+                progressMethod = env->GetMethodID(callbackClass, "onProgress", "(I)V");
             }
         }
-        if (stopped) {
-            break;
+
+        // Decode prompt in batches; report first 50% of progress here
+        for (size_t i = 0; i < tokens.size(); ) {
+            size_t batch_size = std::min(tokens.size() - i, (size_t)g_session.n_batch);
+            llama_batch batch = llama_batch_init((int)batch_size, 0, 1);
+            for (size_t j = 0; j < batch_size; ++j) {
+                common_batch_add(batch, tokens[i + j], (int)(i + j), {0}, false);
+            }
+            batch.logits[batch.n_tokens - 1] = 1;
+            int ret = llama_decode(ctx, batch);
+            llama_batch_free(batch);
+            if (ret != 0) {
+                error = "Failed to decode prompt";
+                goto finish;
+            }
+            i += batch_size;
+            if (progressMethod != nullptr && callback != nullptr) {
+                int percent = (int)(i * 50LL / tokens.size());
+                if (percent > 49) percent = 49;
+                env->CallVoidMethod(callback, progressMethod, percent);
+            }
         }
 
-        llama_batch batch = llama_batch_init(1, 0, 1);
-        common_batch_add(batch, new_token_id, n_cur++, {0}, true);
-        int ret = llama_decode(ctx, batch);
-        llama_batch_free(batch);
-        if (ret != 0) {
-            break;
+        // Generate tokens
+        for (int i = 0; i < maxTokens && !g_session.stop; ++i) {
+            llama_token new_token_id = llama_sampler_sample(sampler, ctx, -1);
+
+            if (llama_vocab_is_eog(vocab, new_token_id)) {
+                break;
+            }
+
+            char piece[256];
+            int n = llama_token_to_piece(vocab, new_token_id, piece, sizeof(piece), 0, true);
+            if (n > 0) {
+                result.append(piece, n);
+            }
+
+            // Check stop sequences (substring match to handle trailing whitespace / newlines)
+            bool stopped = false;
+            for (const auto& stop : stop_seqs) {
+                if (stop.empty()) continue;
+                size_t pos = result.find(stop);
+                if (pos != std::string::npos) {
+                    result.resize(pos);
+                    stopped = true;
+                    break;
+                }
+            }
+            if (stopped) {
+                break;
+            }
+
+            llama_batch batch = llama_batch_init(1, 0, 1);
+            common_batch_add(batch, new_token_id, n_cur++, {0}, true);
+            int ret = llama_decode(ctx, batch);
+            llama_batch_free(batch);
+            if (ret != 0) {
+                error = "Failed to decode generation token";
+                goto finish;
+            }
+
+            if (progressMethod != nullptr && callback != nullptr) {
+                int percent = 50 + (int)((i + 1) * 50LL / maxTokens);
+                if (percent > 100) percent = 100;
+                env->CallVoidMethod(callback, progressMethod, percent);
+            }
         }
 
-        if (progressMethod != nullptr && callback != nullptr) {
-            int percent = 50 + (int)((i + 1) * 50LL / maxTokens);
-            if (percent > 100) percent = 100;
-            env->CallVoidMethod(callback, progressMethod, percent);
-        }
+        out = env->NewStringUTF(result.c_str());
     }
 
-    llama_sampler_free(sampler);
-    llama_free(ctx);
-
-    return env->NewStringUTF(result.c_str());
+finish:
+    if (sampler != nullptr) llama_sampler_free(sampler);
+    if (ctx != nullptr) llama_free(ctx);
+    if (callbackClass != nullptr) env->DeleteLocalRef(callbackClass);
+    if (error != nullptr) {
+        throwRuntimeException(env, error);
+        out = nullptr;
+    }
+    return out;
 }
 
 extern "C" JNIEXPORT void JNICALL

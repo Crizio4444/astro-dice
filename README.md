@@ -93,7 +93,6 @@ App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里�
 |---|---|
 | 中文版 | `app/src/main/assets/rules.json` |
 | 英文版 | `app-en/src/main/assets/rules_en.json` |
-| PicoClaw 插件 | `astro-dice/assets/rules.json` |
 
 > 英文版 `rules_en.json` 当前是中文拷贝，需要自行翻译成英文后再打包。
 
@@ -127,26 +126,6 @@ App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里�
 掷出这个组合时，用 override 文本替代默认综合句。三颗骰子共 12×12×12 = **1728 种组合**，
 想写多少写多少，没写的组合会自动走组合规则模板。文件里已放了 10 条示例。
 
-改完源码中的规则文件后，可以用命令行校验结构：
-
-```bash
-node astro-dice/scripts/roll.js --check
-```
-
-这条命令会检查 `astro-dice/assets/rules.json` 的字段完整性、庙旺表合法性、`overrides` 键格式等。
-
-## 六、PicoClaw 插件
-
-`astro-dice/` 是配套的 [PicoClaw](https://github.com/sipeed/picoclaw) 技能插件（目录名即技能名），同一套「流水十二境」规则：
-在 PicoClaw 里对 AI 助手说「掷占星骰子」（或让它运行 `node scripts/roll.js [问题]`）即可掷骰解读。
-规则文件与安卓 App 中文版共用一份（`assets/rules.json`），改法相同。
-
-安装（把技能放进 PicoClaw 的 workspace）：
-
-```bash
-cp -r astro-dice/. /root/.picoclaw/workspace/skills/astro-dice/
-```
-
 ## 项目结构
 
 ```
@@ -161,11 +140,6 @@ app-en/src/main/
 └── res/values-en/strings.xml           ← 英文界面字符串
 libllama/                               ← llama.cpp JNI 桥接模块
 tools/distill/                          ← AstroDice 专用模型蒸馏脚本
-astro-dice/                             ← PicoClaw 技能插件（目录名 = 技能名）
-├── SKILL.md
-├── scripts/roll_dice.sh
-├── scripts/roll.js
-└── assets/rules.json
 ```
 
 ---

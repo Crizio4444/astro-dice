@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private LocalAiClient localAiClient;
     private HistoryStore historyStore;
     private ChatStore chatStore;
+    private SharedPreferences prefs;
     private DocxExporter docxExporter;
 
     private TextView dicePlanet, diceSign, diceHouse;
@@ -287,12 +288,7 @@ public class MainActivity extends Activity {
             int pi = random.nextInt(RulesEngine.PLANETS.length);
             int si = random.nextInt(RulesEngine.SIGNS.length);
             int hi = random.nextInt(RulesEngine.HOUSE_COUNT);
-            dicePlanet.setText(RulesEngine.PLANETS[pi]);
-            diceSign.setText(RulesEngine.SIGNS[si]);
-            diceHouse.setText(String.valueOf(hi + 1));
-            dicePlanetGlyph.setText(PLANET_GLYPHS[pi]);
-            diceSignGlyph.setText(SIGN_GLYPHS[si]);
-            diceHouseGlyph.setText(HOUSE_GLYPHS[hi]);
+            setDiceFace(RulesEngine.PLANETS[pi], RulesEngine.SIGNS[si], String.valueOf(hi + 1));
             synchronized (aiRollLock) {
                 if (aiRollPending && aiRollSeq == rollSeq) {
                     shuffleDelay = Math.min(shuffleDelay + 9, 160);
@@ -321,16 +317,28 @@ public class MainActivity extends Activity {
         finalPlanet = planet;
         finalSign = sign;
         finalHouseNum = houseNum;
-        dicePlanet.setText(finalPlanet);
-        diceSign.setText(finalSign);
-        diceHouse.setText(finalHouseNum);
-        dicePlanetGlyph.setText(PLANET_GLYPHS[Math.max(0, indexOf(RulesEngine.PLANETS, finalPlanet))]);
-        diceSignGlyph.setText(SIGN_GLYPHS[Math.max(0, indexOf(RulesEngine.SIGNS, finalSign))]);
-        diceHouseGlyph.setText(HOUSE_GLYPHS[Math.max(0, Integer.parseInt(finalHouseNum) - 1)]);
+        setDiceFace(finalPlanet, finalSign, finalHouseNum);
         btnRoll.setText(t("✦ 掷 骰 子 ✦", "✦ Roll Dice ✦"));
         showResult(finalPlanet, finalSign, finalHouseNum);
         rolling = false;
         btnRoll.setEnabled(true);
+    }
+
+    private void setDiceFace(String planet, String sign, String houseNum) {
+        dicePlanet.setText(planet);
+        diceSign.setText(sign);
+        diceHouse.setText(houseNum);
+        int pi = indexOf(RulesEngine.PLANETS, planet);
+        int si = indexOf(RulesEngine.SIGNS, sign);
+        int hi;
+        try {
+            hi = Integer.parseInt(houseNum) - 1;
+        } catch (NumberFormatException e) {
+            hi = -1;
+        }
+        dicePlanetGlyph.setText(PLANET_GLYPHS[Math.max(0, pi)]);
+        diceSignGlyph.setText(SIGN_GLYPHS[Math.max(0, si)]);
+        diceHouseGlyph.setText(HOUSE_GLYPHS[Math.max(0, hi)]);
     }
 
     private void requestAiRoll(final long seq) {
@@ -338,11 +346,11 @@ public class MainActivity extends Activity {
                 ? "You are the AstroDice roller. Pick randomly."
                 : "你是占星骰子的掷骰助手，请随机选择。";
         final String user = IS_EN
-                ? "Randomly pick one planet, one zodiac sign, and one house (1-12). Output only one line in the format: Planet|Sign|House N. Example: Sun|Aries|House 1. No explanation."
-                : "请随机选择一颗行星、一个星座和一个宫位（1-12）。只输出一行，格式为：行星|星座|N宫。例如：太阳|白羊座|1宫。不要解释。";
+                ? "Randomly pick one planet index (0-11), one zodiac sign index (0-11), and one house (1-12). Output only one line in the format: planetIndex|signIndex|house. Example: 0|0|1. No explanation."
+                : "请随机选择一个行星序号（0-11）、一个星座序号（0-11）和一个宫位（1-12）。只输出一行，格式为：行星序号|星座序号|宫位。例如：0|0|1。不要解释。";
 
         String prompt = buildChatPrompt(system, user);
-        localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
+        localAiClient.generate(prompt, 32, new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
                 applyAiRollResult(seq, text);
@@ -370,21 +378,23 @@ public class MainActivity extends Activity {
         int pipe1 = text.indexOf('|');
         int pipe2 = text.indexOf('|', pipe1 + 1);
         if (pipe1 < 0 || pipe2 < 0) return null;
-        String planet = text.substring(0, pipe1).trim();
-        String sign = text.substring(pipe1 + 1, pipe2).trim();
+        String planetIdxStr = text.substring(0, pipe1).trim();
+        String signIdxStr = text.substring(pipe1 + 1, pipe2).trim();
         String housePart = text.substring(pipe2 + 1).trim();
         String houseNum = housePart.replaceAll("[^0-9]", "");
-        if (planet.isEmpty() || sign.isEmpty() || houseNum.isEmpty()) return null;
-        if (indexOf(RulesEngine.PLANETS, planet) < 0) return null;
-        if (indexOf(RulesEngine.SIGNS, sign) < 0) return null;
-        int h;
+        if (planetIdxStr.isEmpty() || signIdxStr.isEmpty() || houseNum.isEmpty()) return null;
+        int pIdx, sIdx, h;
         try {
+            pIdx = Integer.parseInt(planetIdxStr);
+            sIdx = Integer.parseInt(signIdxStr);
             h = Integer.parseInt(houseNum);
         } catch (NumberFormatException e) {
             return null;
         }
+        if (pIdx < 0 || pIdx >= RulesEngine.PLANETS.length) return null;
+        if (sIdx < 0 || sIdx >= RulesEngine.SIGNS.length) return null;
         if (h < 1 || h > RulesEngine.HOUSE_COUNT) return null;
-        return new String[]{planet, sign, String.valueOf(h)};
+        return new String[]{RulesEngine.PLANETS[pIdx], RulesEngine.SIGNS[sIdx], String.valueOf(h)};
     }
 
     private void onAiRollResult(long seq, String planet, String sign, String houseNum) {
@@ -497,9 +507,11 @@ public class MainActivity extends Activity {
 
     private String cleanAiOutput(String text) {
         if (text == null) return "";
+        // Strip any reasoning / think block first, so its tokens don't truncate the real answer
+        text = text.replaceAll("<\\|think\\|>[\\s\\S]*?<\\|/think\\|>", "");
         // Truncate at the first occurrence of any special/end token
         String[] stopTokens = {
-                "<|im_end|>", "<|im_start|>", "<|think|>", "<|/think|>", "<|end|>",
+                "<|im_end|>", "<|im_start|>", "<|end|>",
                 "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
                 "<|begin_of_text|>", "<|user|>", "<|assistant|>", "<end_of_turn>", "<start_of_turn>"
         };
@@ -507,8 +519,6 @@ public class MainActivity extends Activity {
             int idx = text.indexOf(token);
             if (idx >= 0) text = text.substring(0, idx);
         }
-        // Strip any reasoning / think block that the model may have emitted
-        text = text.replaceAll("<\\|think\\|>[\\s\\S]*?<\\|/think\\|>", "");
         // Remove markdown code blocks
         text = text.replaceAll("```[\\s\\S]*?```", "");
         text = text.replaceAll("`([^`]*)`", "$1");
@@ -606,24 +616,6 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private int modelSizeTier(String modelId) {
-        String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
-        try {
-            java.util.regex.Pattern p = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*b");
-            java.util.regex.Matcher m = p.matcher(text);
-            if (m.find()) {
-                float size = Float.parseFloat(m.group(1));
-                if (size <= 1.0f) return 1;
-                if (size <= 3.0f) return 2;
-                return 3;
-            }
-        } catch (Exception ignored) {
-        }
-        if (text.contains("lfm") || text.contains("phi-mini") || text.contains("tiny")) return 1;
-        if (text.contains("phi") || text.contains("gemma-2b")) return 2;
-        return 2;
-    }
-
     private String buildSystemPrompt(int maxTokens, String modelId) {
         StringBuilder sb = new StringBuilder();
         if (IS_EN) {
@@ -659,42 +651,8 @@ public class MainActivity extends Activity {
     }
 
     private String buildChatPrompt(String system, String user) {
-        String template = detectTemplate(modelManager.getCurrentModelId());
-        if ("llama3".equals(template)) {
-            return "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n" + system + "<|eot_id|>"
-                    + "<|start_header_id|>user<|end_header_id|>\n\n" + user + "<|eot_id|>"
-                    + "<|start_header_id|>assistant<|end_header_id|>\n\n";
-        }
-        if ("phi3".equals(template)) {
-            return "<|system|>" + system + "<|end|>"
-                    + "<|user|>" + user + "<|end|>"
-                    + "<|assistant|>";
-        }
-        if ("gemma".equals(template)) {
-            return "<start_of_turn>user\n" + system + "\n" + user + "<end_of_turn>\n"
-                    + "<start_of_turn>model\n";
-        }
-        if ("lfm".equals(template)) {
-            return system + "\n" + user + "\n";
-        }
-        if ("qwen3".equals(template)) {
-            return "<|im_start|>system\n" + system + "<|im_end|>\n"
-                    + "<|im_start|>user\n" + user + "<|im_end|>\n"
-                    + "<|im_start|>assistant\n";
-        }
-        return "<|im_start|>system\n" + system + "<|im_end|>\n"
-                + "<|im_start|>user\n" + user + "<|im_end|>\n"
-                + "<|im_start|>assistant\n";
-    }
-
-    private String detectTemplate(String modelId) {
-        String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
-        if (text.contains("qwen3")) return "qwen3";
-        if (text.contains("lfm") || text.contains("liquid")) return "lfm";
-        if (text.contains("phi")) return "phi3";
-        if (text.contains("gemma")) return "gemma";
-        if (text.contains("qwen") || text.contains("chatglm") || text.contains("baichuan")) return "qwen2";
-        return "llama3";
+        String template = PromptFormatter.detectTemplate(modelManager.getCurrentModelId());
+        return PromptFormatter.singleTurn(template, system, user);
     }
 
     private void handleAiResult(long seq, String historyId, String result) {
@@ -783,7 +741,16 @@ public class MainActivity extends Activity {
                 }
             }
             if (!hasAi) chatStore.addMessage(currentHistoryId, title, "assistant", oldAi);
-            addChatMessageView("assistant", oldAi);
+        }
+
+        JSONArray messages = chatStore.messages(currentHistoryId);
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject msg = messages.optJSONObject(i);
+            if (msg == null) continue;
+            String role = msg.optString("role");
+            if ("user".equals(role) || "assistant".equals(role)) {
+                addChatMessageView(role, msg.optString("content", ""));
+            }
         }
 
         etChatInput.setEnabled(true);
@@ -856,7 +823,8 @@ public class MainActivity extends Activity {
         final TextView pendingBubble = addChatMessageView("assistant", t("正在生成…", "Generating..."));
         chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
 
-        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt(), detectTemplate(modelManager.getCurrentModelId()));
+        final String prompt = chatStore.toPrompt(currentHistoryId, systemPrompt(),
+                PromptFormatter.detectTemplate(modelManager.getCurrentModelId()));
         localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
             @Override
             public void onResult(String text) {
@@ -883,7 +851,10 @@ public class MainActivity extends Activity {
     // ---------- AI 设置 ----------
 
     private SharedPreferences sp() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (prefs == null) {
+            prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        }
+        return prefs;
     }
 
     private boolean aiEnabled() {
@@ -1072,12 +1043,7 @@ public class MainActivity extends Activity {
         }
         rollSeq++;
         try {
-            dicePlanet.setText(planet);
-            diceSign.setText(sign);
-            diceHouse.setText(houseNum);
-            dicePlanetGlyph.setText(PLANET_GLYPHS[Math.max(0, indexOf(RulesEngine.PLANETS, planet))]);
-            diceSignGlyph.setText(SIGN_GLYPHS[Math.max(0, indexOf(RulesEngine.SIGNS, sign))]);
-            diceHouseGlyph.setText(HOUSE_GLYPHS[Math.max(0, Integer.parseInt(houseNum) - 1)]);
+            setDiceFace(planet, sign, houseNum);
         } catch (Exception ignored) {
         }
         String head;
@@ -1256,12 +1222,26 @@ public class MainActivity extends Activity {
         });
     }
 
-    private class RulesJsInterface {
-        @JavascriptInterface
-        public void onJsonChanged() {
-            // 可在此标记规则已改动，当前由保存按钮主动读取
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (localAiClient != null) {
+            localAiClient.stop();
+            localAiClient.unload();
+            localAiClient.shutdown();
         }
+        if (handler != null) {
+            handler.removeCallbacksAndMessages(null);
+        }
+        if (webCustomRules != null) {
+            webCustomRules.stopLoading();
+            webCustomRules.loadUrl("about:blank");
+            webCustomRules.destroy();
+            webCustomRules = null;
+        }
+    }
 
+    private class RulesJsInterface {
         @JavascriptInterface
         public void setWebViewHeight(final int heightPx) {
             handler.post(() -> {

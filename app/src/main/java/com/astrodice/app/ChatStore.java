@@ -124,20 +124,6 @@ public class ChatStore {
         }
     }
 
-    public void deleteAll(Set<String> historyIds) {
-        if (historyIds == null || historyIds.isEmpty()) return;
-        try {
-            JSONObject all = load();
-            for (String id : historyIds) all.remove(id);
-            save(all);
-        } catch (Exception ignored) {
-        }
-    }
-
-    public void clearAll() {
-        save(new JSONObject());
-    }
-
     public String toPrompt(String historyId, String systemPrompt, String template) {
         JSONArray messages = messages(historyId);
         if (messages.length() > 0) {
@@ -146,79 +132,16 @@ public class ChatStore {
                 systemPrompt = first.optString("content", systemPrompt);
             }
         }
-        StringBuilder sb = new StringBuilder();
-        if ("llama3".equals(template)) {
-            sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n")
-              .append(systemPrompt).append("<|eot_id|>");
-            for (int i = 0; i < messages.length(); i++) {
-                JSONObject msg = messages.optJSONObject(i);
-                if (msg == null) continue;
-                String role = msg.optString("role");
-                String content = msg.optString("content");
-                if ("user".equals(role)) {
-                    sb.append("<|start_header_id|>user<|end_header_id|>\n\n")
-                      .append(content).append("<|eot_id|>");
-                } else if ("assistant".equals(role)) {
-                    sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n")
-                      .append(content).append("<|eot_id|>");
-                }
+        JSONArray history = new JSONArray();
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject msg = messages.optJSONObject(i);
+            if (msg == null) continue;
+            String role = msg.optString("role");
+            if ("user".equals(role) || "assistant".equals(role)) {
+                history.put(msg);
             }
-            sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n");
-        } else if ("phi3".equals(template)) {
-            sb.append("<|system|>").append(systemPrompt).append("<|end|>");
-            for (int i = 0; i < messages.length(); i++) {
-                JSONObject msg = messages.optJSONObject(i);
-                if (msg == null) continue;
-                String role = msg.optString("role");
-                String content = msg.optString("content");
-                if ("user".equals(role)) {
-                    sb.append("<|user|>").append(content).append("<|end|>");
-                } else if ("assistant".equals(role)) {
-                    sb.append("<|assistant|>").append(content).append("<|end|>");
-                }
-            }
-            sb.append("<|assistant|>");
-        } else if ("gemma".equals(template)) {
-            sb.append("<start_of_turn>user\n").append(systemPrompt).append("<end_of_turn>\n");
-            for (int i = 0; i < messages.length(); i++) {
-                JSONObject msg = messages.optJSONObject(i);
-                if (msg == null) continue;
-                String role = msg.optString("role");
-                String content = msg.optString("content");
-                if ("user".equals(role)) {
-                    sb.append("<start_of_turn>user\n").append(content).append("<end_of_turn>\n");
-                } else if ("assistant".equals(role)) {
-                    sb.append("<start_of_turn>model\n").append(content).append("<end_of_turn>\n");
-                }
-            }
-            sb.append("<start_of_turn>model\n");
-        } else if ("lfm".equals(template)) {
-            sb.append(systemPrompt).append("\n");
-            for (int i = 0; i < messages.length(); i++) {
-                JSONObject msg = messages.optJSONObject(i);
-                if (msg == null) continue;
-                String role = msg.optString("role");
-                String content = msg.optString("content");
-                if ("user".equals(role) || "assistant".equals(role)) {
-                    sb.append(content).append("\n");
-                }
-            }
-        } else {
-            sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n");
-            for (int i = 0; i < messages.length(); i++) {
-                JSONObject msg = messages.optJSONObject(i);
-                if (msg == null) continue;
-                String role = msg.optString("role");
-                String content = msg.optString("content");
-                if ("user".equals(role)) {
-                    sb.append("<|im_start|>user\n").append(content).append("<|im_end|>\n");
-                } else if ("assistant".equals(role)) {
-                    sb.append("<|im_start|>assistant\n").append(content).append("<|im_end|>\n");
-                }
-            }
-            sb.append("<|im_start|>assistant\n");
         }
-        return sb.toString();
+        return PromptFormatter.chat(template, systemPrompt, history);
     }
 
     private JSONObject load() {
