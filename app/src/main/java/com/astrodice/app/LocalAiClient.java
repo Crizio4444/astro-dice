@@ -113,6 +113,17 @@ public class LocalAiClient {
         });
     }
 
+    public String buildPrompt(String system, String user) {
+        if (!modelLoaded) return null;
+        String[] roles = {"system", "user"};
+        String[] contents = {system, user};
+        try {
+            return LlamaBridge.nativeApplyChatTemplate(roles, contents, true);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public void generate(final String prompt, final int maxTokens, final Callback callback) {
         generate(prompt, maxTokens, callback, null);
     }

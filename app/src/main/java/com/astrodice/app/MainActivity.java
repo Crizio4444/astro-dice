@@ -478,7 +478,11 @@ public class MainActivity extends Activity {
             @Override
             public void onResult(String text) {
                 tvAiStatus.setText(t("正在调用本地模型生成解读…", "Generating with local model…"));
-                String prompt = buildChatPrompt(systemPrompt(), userPrompt);
+                String sys = systemPrompt();
+                String prompt = localAiClient.buildPrompt(sys, userPrompt);
+                if (prompt == null) {
+                    prompt = buildChatPrompt(sys, userPrompt);
+                }
                 localAiClient.generate(prompt, getAiMaxTokens(), new LocalAiClient.Callback() {
                     @Override
                     public void onResult(String aiText) {

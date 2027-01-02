@@ -252,6 +252,61 @@ finish:
     return out;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_astrodice_app_LlamaBridge_nativeApplyChatTemplate(
+        JNIEnv* env,
+        jclass /*clazz*/,
+        jobjectArray jroles,
+        jobjectArray jcontents,
+        jboolean addAssistant) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_session.model == nullptr) {
+        throwRuntimeException(env, "Model not loaded");
+        return nullptr;
+    }
+
+    jsize n = env->GetArrayLength(jroles);
+    if (n != env->GetArrayLength(jcontents) || n < 0) {
+        throwRuntimeException(env, "Invalid message arrays");
+        return nullptr;
+    }
+
+    std::vector<llama_chat_message> chat(n);
+    std::vector<std::string> role_storage(n);
+    std::vector<std::string> content_storage(n);
+    for (jsize i = 0; i < n; i++) {
+        jstring jrole = (jstring) env->GetObjectArrayElement(jroles, i);
+        jstring jcontent = (jstring) env->GetObjectArrayElement(jcontents, i);
+        const char* role = env->GetStringUTFChars(jrole, nullptr);
+        const char* content = env->GetStringUTFChars(jcontent, nullptr);
+        role_storage[i] = role ? role : "";
+        content_storage[i] = content ? content : "";
+        chat[i].role = role_storage[i].c_str();
+        chat[i].content = content_storage[i].c_str();
+        if (role) env->ReleaseStringUTFChars(jrole, role);
+        if (content) env->ReleaseStringUTFChars(jcontent, content);
+        env->DeleteLocalRef(jrole);
+        env->DeleteLocalRef(jcontent);
+    }
+
+    // Use model's built-in template; nullptr falls back to chatml
+    std::vector<char> buf(8192);
+    int len = llama_chat_apply_template(nullptr, chat.data(), n, addAssistant, buf.data(), (int)buf.size());
+    if (len < 0) {
+        throwRuntimeException(env, "Failed to apply chat template");
+        return nullptr;
+    }
+    if (len > (int)buf.size()) {
+        buf.resize(len + 1);
+        len = llama_chat_apply_template(nullptr, chat.data(), n, addAssistant, buf.data(), (int)buf.size());
+        if (len < 0) {
+            throwRuntimeException(env, "Failed to apply chat template");
+            return nullptr;
+        }
+    }
+    return env->NewStringUTF(std::string(buf.data(), len).c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_astrodice_app_LlamaBridge_nativeStop(JNIEnv* /*env*/, jclass /*clazz*/) {
     g_session.stop = true;
