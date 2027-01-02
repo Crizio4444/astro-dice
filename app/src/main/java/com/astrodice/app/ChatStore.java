@@ -186,6 +186,17 @@ public class ChatStore {
                 }
             }
             sb.append("<start_of_turn>model\n");
+        } else if ("lfm".equals(template)) {
+            sb.append(systemPrompt).append("\n");
+            for (int i = 0; i < messages.length(); i++) {
+                JSONObject msg = messages.optJSONObject(i);
+                if (msg == null) continue;
+                String role = msg.optString("role");
+                String content = msg.optString("content");
+                if ("user".equals(role) || "assistant".equals(role)) {
+                    sb.append(content).append("\n");
+                }
+            }
         } else {
             sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n");
             for (int i = 0; i < messages.length(); i++) {

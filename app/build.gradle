@@ -19,7 +19,7 @@ android {
         versionCode 3
         versionName "0.2"
         buildConfigField "String", "APP_LANGUAGE", "\"zh\""
-        buildConfigField "String", "DEFAULT_MODEL", "\"qwen2.5-0.5b-instruct-iq3_m.gguf\""
+        buildConfigField "String", "DEFAULT_MODEL", "\"lfm2.5-230m-q4_0.gguf\""
     }
 
     aaptOptions {

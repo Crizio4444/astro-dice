@@ -19,7 +19,7 @@ android {
         versionCode 3
         versionName "0.2"
         buildConfigField "String", "APP_LANGUAGE", "\"en\""
-        buildConfigField "String", "DEFAULT_MODEL", "\"llama-3.2-1b-instruct-iq3_m.gguf\""
+        buildConfigField "String", "DEFAULT_MODEL", "\"lfm2.5-230m-q4_0.gguf\""
     }
 
     sourceSets {

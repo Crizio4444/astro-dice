@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     private Button btnRoll;
     private TextView tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnChatSend;
-    private TextView tvAstrologerStatus, chatTitle, tvAiModel, tvAiStatus;
+    private TextView tvAstrologerStatus, chatTitle, tvAiModel, tvAiStatus, tvFooter;
     private LinearLayout chatPanel, chatMessages;
     private ScrollView chatScroll;
     private EditText etChatInput;
@@ -196,6 +196,7 @@ public class MainActivity extends Activity {
             applyChatOpen();
         });
         tvAstrologerStatus = findViewById(R.id.tv_astrologer_status);
+        tvFooter = findViewById(R.id.tv_footer);
         astrologerArrow = findViewById(R.id.astrologer_arrow);
         astrologerBody = findViewById(R.id.astrologer_body);
         webCustomRules = findViewById(R.id.web_custom_rules);
@@ -278,6 +279,9 @@ public class MainActivity extends Activity {
         renderHistory();
         refreshAstrologerStatus();
         loadRulesIntoEditor();
+        if (tvFooter != null) {
+            tvFooter.setText(IS_EN ? "✦ by Criz · AGPL3 Open Source ✦" : "✦ by Criz · AGPL3 开源 ✦");
+        }
     }
 
     // ---------- 掷骰 ----------
@@ -656,6 +660,9 @@ public class MainActivity extends Activity {
             return "<start_of_turn>user\n" + system + "\n" + user + "<end_of_turn>\n"
                     + "<start_of_turn>model\n";
         }
+        if ("lfm".equals(template)) {
+            return system + "\n" + user + "\n";
+        }
         return "<|im_start|>system\n" + system + "<|im_end|>\n"
                 + "<|im_start|>user\n" + user + "<|im_end|>\n"
                 + "<|im_start|>assistant\n";
@@ -663,6 +670,7 @@ public class MainActivity extends Activity {
 
     private String detectTemplate(String modelId) {
         String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
+        if (text.contains("lfm") || text.contains("liquid")) return "lfm";
         if (text.contains("phi")) return "phi3";
         if (text.contains("gemma")) return "gemma";
         if (text.contains("qwen") || text.contains("chatglm") || text.contains("baichuan")) return "qwen2";
@@ -798,15 +806,20 @@ public class MainActivity extends Activity {
         TextView bubble = new TextView(this);
         bubble.setText(content);
         bubble.setTextSize(14);
-        bubble.setTextColor(0xFFE8E8E8);
+        if ("user".equals(role)) {
+            bubble.setTextColor(0xFF000000);
+            bubble.setBackgroundResource(R.drawable.chat_bubble_user);
+        } else {
+            bubble.setTextColor(0xFFE8E8E8);
+            bubble.setBackgroundResource(R.drawable.chat_bubble_ai);
+        }
         bubble.setPadding(dp(12), dp(10), dp(12), dp(10));
+        bubble.setTextIsSelectable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         if ("user".equals(role)) {
-            bubble.setBackgroundResource(R.drawable.chat_bubble_user);
             lp.gravity = Gravity.END;
             lp.leftMargin = dp(40);
         } else {
-            bubble.setBackgroundResource(R.drawable.chat_bubble_ai);
             lp.gravity = Gravity.START;
             lp.rightMargin = dp(40);
         }
@@ -1025,9 +1038,9 @@ public class MainActivity extends Activity {
         selectedTab = tab;
         mainScroll.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         aiConfigScroll.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
-        tvTabMain.setTextColor(tab == 0 ? 0xFFFFFFFF : 0x88FFFFFF);
+        tvTabMain.setTextColor(tab == 0 ? 0xFFFFD700 : 0x88FFFFFF);
         tvTabMain.setTypeface(null, tab == 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        tvTabAiConfig.setTextColor(tab == 1 ? 0xFFFFFFFF : 0x88FFFFFF);
+        tvTabAiConfig.setTextColor(tab == 1 ? 0xFFFFD700 : 0x88FFFFFF);
         tvTabAiConfig.setTypeface(null, tab == 1 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
     }
 
@@ -1325,18 +1338,26 @@ public class MainActivity extends Activity {
         for (final ModelHubSearch.ModelInfo info : models) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(0, dp(8), 0, dp(8));
+            row.setBackgroundResource(R.drawable.card_bg);
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+            rowLp.bottomMargin = dp(8);
+            row.setLayoutParams(rowLp);
 
-            TextView tv = new TextView(this);
+            TextView tvName = new TextView(this);
+            tvName.setText(info.name);
+            tvName.setTextColor(0xFFFFD700);
+            tvName.setTextSize(13);
+            tvName.setTypeface(null, android.graphics.Typeface.BOLD);
+            row.addView(tvName);
+
+            TextView tvMeta = new TextView(this);
             String sizeLabel = info.sizeBytes > 0 ? DeviceProfiler.formatSize(info.sizeBytes) : t("未知大小", "Unknown size");
-            String label = info.name + "\n" + sizeLabel
-                    + " · " + ("zh".equals(info.language) ? "中文" : "EN")
-                    + " · " + info.template;
-            tv.setText(label);
-            tv.setTextColor(0xDDFFFFFF);
-            tv.setTextSize(12);
-            tv.setLineSpacing(3f, 1f);
-            row.addView(tv);
+            tvMeta.setText(sizeLabel + " · " + ("zh".equals(info.language) ? "中文" : "EN") + " · " + info.template);
+            tvMeta.setTextColor(0xBBFFFFFF);
+            tvMeta.setTextSize(11);
+            tvMeta.setPadding(0, dp(2), 0, dp(6));
+            row.addView(tvMeta);
 
             LinearLayout btns = new LinearLayout(this);
             btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -1389,10 +1410,6 @@ public class MainActivity extends Activity {
                 btns.addView(tvProgress);
             }
             row.addView(btns);
-
-            View div = new View(this);
-            div.setBackgroundColor(0x22FFFFFF);
-            row.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
 
             llSearchResults.addView(row);
         }
@@ -1529,27 +1546,20 @@ public class MainActivity extends Activity {
                 if (it == null) continue;
                 if (it.optBoolean("fav", false) != showFavoritesOnly) continue;
 
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                int padV = dp(8);
-                row.setPadding(0, padV, 0, padV);
-
                 final String itemId = it.optString("id");
-
-                TextView tv = new TextView(this);
+                final JSONObject openIt = it;
                 String q = it.optString("question");
                 String title = formatTitle(it.optString("planet"), it.optString("sign"), it.optString("house"));
-                String line = it.optString("time") + "   " + title;
-                if (!it.optString("ai").isEmpty()) line += "   ✦AI";
-                if (!q.isEmpty()) line += "\n" + t("问：", "Q: ") + q;
-                tv.setText(line);
-                tv.setTextColor(0xDDFFFFFF);
-                tv.setTextSize(13);
-                tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-                final JSONObject openIt = it;
-                tv.setOnClickListener(v -> openHistory(openIt));
-                tv.setOnLongClickListener(v -> {
+
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackgroundResource(R.drawable.card_bg);
+                card.setPadding(dp(14), dp(12), dp(14), dp(12));
+                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+                cardLp.bottomMargin = dp(10);
+                card.setLayoutParams(cardLp);
+                card.setOnClickListener(v -> openHistory(openIt));
+                card.setOnLongClickListener(v -> {
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle(t("删除记录", "Delete Record"))
                             .setMessage(t("确定要删除这条记录吗？", "Are you sure you want to delete this record?"))
@@ -1564,31 +1574,56 @@ public class MainActivity extends Activity {
                     return true;
                 });
 
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+
+                TextView tvTitle = new TextView(this);
+                tvTitle.setText(title + (it.optString("ai").isEmpty() ? "" : "   ✦AI"));
+                tvTitle.setTextColor(0xFFFFD700);
+                tvTitle.setTextSize(14);
+                tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+                tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                row.addView(tvTitle);
+
+                TextView chatMark = new TextView(this);
+                chatMark.setText(chatStore.hasSession(itemId) ? "💬" : "");
+                chatMark.setTextColor(0xFFFFD700);
+                chatMark.setTextSize(15);
+                chatMark.setPadding(dp(4), 0, dp(8), 0);
+                chatMark.setOnClickListener(v -> openHistory(it));
+                row.addView(chatMark);
+
                 TextView star = new TextView(this);
-                star.setText(it.optBoolean("fav", false) ? "★" : "☆");
-                star.setTextColor(0xBBFFFFFF);
-                star.setTextSize(16);
-                int starPad = dp(6);
-                star.setPadding(starPad, 0, starPad, 0);
+                boolean fav = it.optBoolean("fav", false);
+                star.setText(fav ? "★" : "☆");
+                star.setTextColor(fav ? 0xFFFFD700 : 0x88FFFFFF);
+                star.setTextSize(18);
                 star.setOnClickListener(v -> {
                     historyStore.toggleFavorite(itemId);
                     renderHistory();
                 });
-
-                TextView chatMark = new TextView(this);
-                chatMark.setText(chatStore.hasSession(itemId) ? "💬" : "");
-                chatMark.setTextColor(0xBBFFFFFF);
-                chatMark.setTextSize(14);
-                chatMark.setPadding(starPad, 0, starPad, 0);
-                chatMark.setOnClickListener(v -> openHistory(it));
-
-                row.addView(tv);
-                row.addView(chatMark);
                 row.addView(star);
-                historyList.addView(row);
-                View div = new View(this);
-                div.setBackgroundColor(0x22FFFFFF);
-                historyList.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
+
+                card.addView(row);
+
+                TextView tvTime = new TextView(this);
+                tvTime.setText(it.optString("time"));
+                tvTime.setTextColor(0x88FFFFFF);
+                tvTime.setTextSize(11);
+                tvTime.setPadding(0, dp(2), 0, 0);
+                card.addView(tvTime);
+
+                if (!q.isEmpty()) {
+                    TextView tvQ = new TextView(this);
+                    tvQ.setText(t("问：", "Q: ") + q);
+                    tvQ.setTextColor(0xBBFFFFFF);
+                    tvQ.setTextSize(12);
+                    tvQ.setPadding(0, dp(4), 0, 0);
+                    card.addView(tvQ);
+                }
+
+                historyList.addView(card);
             }
         } catch (Exception ignored) {
         }
