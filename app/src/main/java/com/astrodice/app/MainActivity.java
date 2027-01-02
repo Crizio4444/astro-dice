@@ -507,9 +507,13 @@ public class MainActivity extends Activity {
             int idx = text.indexOf(token);
             if (idx >= 0) text = text.substring(0, idx);
         }
+        // Strip any reasoning / think block that the model may have emitted
+        text = text.replaceAll("<\\|think\\|>[\\s\\S]*?<\\|/think\\|>", "");
         // Remove markdown code blocks
         text = text.replaceAll("```[\\s\\S]*?```", "");
         text = text.replaceAll("`([^`]*)`", "$1");
+        // Remove a duplicated assistant prefix if the model re-emits it
+        text = text.replaceAll("^<\\|im_start\\|>\\s*assistant\\s*\\n?", "");
         // Trim and collapse whitespace
         text = text.trim();
         text = text.replaceAll("\\n\\s*\\n", "\\n");
@@ -552,13 +556,13 @@ public class MainActivity extends Activity {
         // Fallback to the stop-truncated text if meta-filtering removed everything
         if (result.isEmpty() && !stopped.isEmpty()) {
             result = stopped;
-            if (result.length() > 200) {
-                result = result.substring(0, 200) + "…";
+            if (result.length() > 300) {
+                result = result.substring(0, 300) + "…";
             }
         }
         // Limit length
-        if (result.length() > 200) {
-            result = result.substring(0, 200) + "…";
+        if (result.length() > 300) {
+            result = result.substring(0, 300) + "…";
         }
         return result;
     }
@@ -588,9 +592,9 @@ public class MainActivity extends Activity {
             if (maxTokens <= 64) {
                 sb.append("Give only one concise sentence interpreting the dice. ");
             } else if (maxTokens <= 128) {
-                sb.append("Write one plain-text paragraph (2-3 sentences, ~60 words) interpreting the dice. End with one Do and one Don't. ");
+                sb.append("Write one plain-text paragraph (2-3 sentences, ~60 words) interpreting the dice. ");
             } else {
-                sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. End with one Do and one Don't. ");
+                sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. ");
             }
             sb.append("Do not use markdown, code blocks, lists, bullets, special tokens, or meta instructions. ");
             sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
@@ -600,9 +604,9 @@ public class MainActivity extends Activity {
             if (maxTokens <= 64) {
                 sb.append("只写一句话给出结论。 ");
             } else if (maxTokens <= 128) {
-                sb.append("根据骰面写一段中文解读（2-3 句，约 60 字），最后给一句宜/忌建议。 ");
+                sb.append("根据骰面写一段中文解读（2-3 句，约 60 字）。 ");
             } else {
-                sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节，最后给一句宜/忌建议。 ");
+                sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节。 ");
             }
             sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
             sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
@@ -656,6 +660,7 @@ public class MainActivity extends Activity {
 
     private void handleAiResult(long seq, String historyId, String result) {
         if (seq != rollSeq) return;
+        android.util.Log.d("ASTRO_AI_RAW", "raw=" + result);
         result = cleanAiOutput(result);
         if (result == null || result.isEmpty()) {
             if (historyId.equals(currentHistoryId)) {
@@ -850,7 +855,7 @@ public class MainActivity extends Activity {
         if ("balanced".equals(saved)) return 128;
         if ("quality".equals(saved)) return 256;
         if ("max".equals(saved)) return 512;
-        return 128;
+        return 256;
     }
 
     private void updateAiModelLabel() {

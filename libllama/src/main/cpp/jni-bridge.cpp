@@ -4,6 +4,7 @@
 #include <mutex>
 #include <thread>
 #include <algorithm>
+#include <ctime>
 #include <android/log.h>
 
 #include "llama.h"
@@ -16,7 +17,7 @@
 struct LlamaSession {
     llama_model* model = nullptr;
     int n_batch = 256;
-    int n_ctx = 512;
+    int n_ctx = 2048;
     bool stop = false;
 };
 
@@ -88,11 +89,11 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
 
     const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
 
-    int n_threads = std::min((int)std::thread::hardware_concurrency(), 4);
-    if (n_threads < 1) n_threads = 4;
+    int n_threads = std::min((int)std::thread::hardware_concurrency(), 6);
+    if (n_threads < 1) n_threads = 6;
 
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = g_session.n_ctx;
+    cparams.n_ctx = std::max(g_session.n_ctx, (int)prompt.size() + maxTokens + 64);
     cparams.n_batch = g_session.n_batch;
     cparams.n_ubatch = g_session.n_batch;
     cparams.n_threads = n_threads;
@@ -118,7 +119,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(sampler, llama_sampler_init_min_p(0.05f, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
-    llama_sampler_chain_add(sampler, llama_sampler_init_dist(1234));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist((int)time(nullptr)));
 
     g_session.stop = false;
     std::string result;

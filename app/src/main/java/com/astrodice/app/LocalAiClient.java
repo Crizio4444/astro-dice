@@ -27,7 +27,7 @@ public class LocalAiClient {
     private static final float TEMPERATURE = 0.7f;
     private static final long GENERATE_TIMEOUT_MS = 90000;
     private static final String[] STOP_SEQUENCES = {
-            "<|im_end|>", "<|end|>", "<|im_start|>", "<|think|>", "<|/think|>",
+            "<|im_end|>", "<|end|>", "<|im_start|>",
             "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
             "<end_of_turn>", "<start_of_turn>"
     };
