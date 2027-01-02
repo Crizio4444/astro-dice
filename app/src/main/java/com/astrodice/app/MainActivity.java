@@ -554,6 +554,31 @@ public class MainActivity extends Activity {
             if (sb.length() > 0) sb.append("\n");
             sb.append(trimmed);
         }
+        // For Chinese build, drop leading lines without CJK characters (model noise / special-token fragments)
+        if (!IS_EN) {
+            parts = sb.toString().split("\\n");
+            sb = new StringBuilder();
+            boolean foundCjk = false;
+            for (String part : parts) {
+                String trimmed = part.trim();
+                if (trimmed.isEmpty()) continue;
+                if (!foundCjk) {
+                    boolean hasCjk = false;
+                    for (int i = 0; i < trimmed.length(); ) {
+                        int cp = trimmed.codePointAt(i);
+                        if (cp >= 0x4E00 && cp <= 0x9FFF) {
+                            hasCjk = true;
+                            break;
+                        }
+                        i += Character.charCount(cp);
+                    }
+                    if (!hasCjk) continue;
+                    foundCjk = true;
+                }
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(trimmed);
+            }
+        }
         // Remove repeated paragraphs/sentences globally
         parts = sb.toString().split("\\n");
         sb = new StringBuilder();

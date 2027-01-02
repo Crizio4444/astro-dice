@@ -115,9 +115,11 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
     }
     tokens.resize(n_tokens);
 
-    // Build sampler
+    // Build sampler: top-k -> top-p -> repeat penalty -> temperature -> dist
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(sampler, llama_sampler_init_min_p(0.05f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, 1.1f, 0.0f, 0.0f));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist((int)time(nullptr)));
 
