@@ -625,6 +625,7 @@ public class MainActivity extends Activity {
         // Trim and collapse whitespace
         text = text.trim();
         text = text.replaceAll("\\n\\s*\\n", "\\n");
+        String stopped = text;
         // Filter meta/explanation lines and numbered list items
         String[] metaPhrases = {
                 "段解释", "词汇选择", "逻辑构建", "文本可视化", "解释部分", "解释关键词",
@@ -660,6 +661,13 @@ public class MainActivity extends Activity {
             sb.append(trimmed);
         }
         String result = sb.toString().trim();
+        // Fallback to the stop-truncated text if meta-filtering removed everything
+        if (result.isEmpty() && !stopped.isEmpty()) {
+            result = stopped;
+            if (result.length() > 200) {
+                result = result.substring(0, 200) + "…";
+            }
+        }
         // Limit length
         if (result.length() > 200) {
             result = result.substring(0, 200) + "…";
@@ -686,7 +694,6 @@ public class MainActivity extends Activity {
     }
 
     private String buildSystemPrompt(int maxTokens, String modelId) {
-        int tier = modelSizeTier(modelId);
         StringBuilder sb = new StringBuilder();
         if (IS_EN) {
             sb.append("You are AstroDice, an astrological dice interpreter. ");
@@ -697,10 +704,8 @@ public class MainActivity extends Activity {
             } else {
                 sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. End with one Do and one Don't. ");
             }
-            if (tier >= 2) {
-                sb.append("Do not use markdown, code blocks, lists, bullets, or special tokens. ");
-                sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
-            }
+            sb.append("Do not use markdown, code blocks, lists, bullets, special tokens, or meta instructions. ");
+            sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
             sb.append("Reply in English only.");
         } else {
             sb.append("你是占星骰子解读者。 ");
@@ -711,10 +716,8 @@ public class MainActivity extends Activity {
             } else {
                 sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节，最后给一句宜/忌建议。 ");
             }
-            if (tier >= 2) {
-                sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记。 ");
-                sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
-            }
+            sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
+            sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
             sb.append("请用中文回复。");
         }
         return sb.toString();
@@ -1024,6 +1027,13 @@ public class MainActivity extends Activity {
         return t("超长", "Max");
     }
 
+    private String labelForLength(String length) {
+        if ("fast".equals(length)) return t("快速", "Fast");
+        if ("balanced".equals(length)) return t("均衡", "Balanced");
+        if ("quality".equals(length)) return t("质量", "Quality");
+        return t("超长", "Max");
+    }
+
     private void setupAiConfigPanel() {
         tvTabMain.setOnClickListener(v -> selectTab(0));
         tvTabAiConfig.setOnClickListener(v -> selectTab(1));
@@ -1047,6 +1057,16 @@ public class MainActivity extends Activity {
         rbLenBalanced.setChecked("balanced".equals(savedLen));
         rbLenQuality.setChecked("quality".equals(savedLen));
         rbLenMax.setChecked("max".equals(savedLen));
+
+        rgAiOutputLength.setOnCheckedChangeListener((group, checkedId) -> {
+            String length = rbLenFast.isChecked() ? "fast" :
+                    rbLenBalanced.isChecked() ? "balanced" :
+                            rbLenQuality.isChecked() ? "quality" : "max";
+            sp().edit().putString("ai_output_length", length).apply();
+            int tokens = getAiMaxTokens();
+            tvOutputLengthRecommend.setText(t("当前选择：", "Current selection: ") + labelForLength(length)
+                    + " (" + tokens + " tokens)");
+        });
 
         btnAiSave.setOnClickListener(v -> saveAiSettings());
         btnAiTest.setOnClickListener(v -> testAiConnection());
@@ -1290,7 +1310,7 @@ public class MainActivity extends Activity {
         final java.util.List<String> base = buildDefaultKeywords(profile);
         tvSearchStatus.setText(t("正在探测最佳搜索源…", "Probing best search source…"));
         logLocalModelEvent(t("正在探测最佳搜索源…", "Probing best search source…"));
-        java.util.List<String> candidates = java.util.Arrays.asList(ModelHubSearch.HF_MIRROR, ModelHubSearch.HF);
+        java.util.List<String> candidates = java.util.Arrays.asList(ModelHubSearch.HF_MIRROR, ModelHubSearch.HF, ModelHubSearch.MODELSCOPE);
         SourceSelector.selectBestSource(candidates, new SourceSelector.Callback() {
             @Override
             public void onResult(String source, int latencyMs) {
@@ -1390,10 +1410,7 @@ public class MainActivity extends Activity {
     }
 
     private String sourceName(String url) {
-        if (url == null) return "?";
-        if (url.contains("hf-mirror")) return "hf-mirror";
-        if (url.contains("huggingface")) return "huggingface";
-        return url;
+        return ModelHubSearch.sourceName(url);
     }
 
     private void renderSearchResults(java.util.List<ModelHubSearch.ModelInfo> models, String sourceUsed) {

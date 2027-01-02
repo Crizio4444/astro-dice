@@ -11,15 +11,18 @@ import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,7 +48,8 @@ public class ModelHubSearch {
 
     public static final String HF_MIRROR = "https://hf-mirror.com";
     public static final String HF = "https://huggingface.co";
-    private static final String[] SOURCE_ORDER = {HF_MIRROR, HF};
+    public static final String MODELSCOPE = "https://www.modelscope.cn";
+    private static final String[] SOURCE_ORDER = {HF_MIRROR, HF, MODELSCOPE};
     private static final int MAX_REPOS = 5;
     private static final int MAX_FILES_PER_REPO = 1;
 
@@ -56,9 +60,9 @@ public class ModelHubSearch {
             List<String> order = new ArrayList<>();
             if (hasPreferred) {
                 order.add(preferredSource);
-            } else {
-                order.add(HF_MIRROR);
-                order.add(HF);
+            }
+            for (String base : SOURCE_ORDER) {
+                if (!order.contains(base)) order.add(base);
             }
 
             String lastError = null;
@@ -78,14 +82,22 @@ public class ModelHubSearch {
         }).start();
     }
 
-    private static String sourceName(String url) {
+    public static String sourceName(String url) {
         if (url == null) return "?";
         if (url.contains("hf-mirror")) return "hf-mirror";
         if (url.contains("huggingface")) return "huggingface";
+        if (url.contains("modelscope")) return "modelscope";
         return url;
     }
 
     private static List<ModelInfo> searchOnSource(String baseUrl, List<String> keywords) throws Exception {
+        if (baseUrl.contains("modelscope")) {
+            return searchModelScope(keywords);
+        }
+        return searchHuggingFace(baseUrl, keywords);
+    }
+
+    private static List<ModelInfo> searchHuggingFace(String baseUrl, List<String> keywords) throws Exception {
         LinkedHashMap<String, JSONObject> repos = new LinkedHashMap<>();
         for (String kw : keywords) {
             if (kw == null || kw.trim().isEmpty()) continue;
@@ -138,7 +150,7 @@ public class ModelHubSearch {
                 info.fileName = path;
                 info.id = sanitizeId(modelId + "_" + path.replace(".gguf", ""));
                 info.name = path.replace(".gguf", "");
-                info.sizeBytes = 0; // will be filled from Content-Length during download
+                info.sizeBytes = 0;
                 info.downloadUrl = baseUrl + "/" + modelId + "/resolve/main/" + path;
                 info.source = baseUrl;
                 detectTemplate(info);
@@ -147,6 +159,100 @@ public class ModelHubSearch {
             }
         }
         return new ArrayList<>(result.values());
+    }
+
+    private static List<ModelInfo> searchModelScope(List<String> keywords) throws Exception {
+        LinkedHashMap<String, JSONObject> repos = new LinkedHashMap<>();
+        for (String kw : keywords) {
+            if (kw == null || kw.trim().isEmpty()) continue;
+            String firstToken = kw.trim().split("\\s+")[0];
+            if (firstToken.isEmpty()) continue;
+            String body = "{\"page_number\":1,\"page_size\":10,\"Name\":\"" + escapeJson(firstToken) + "\"}";
+            String json = httpPutJson(MODELSCOPE + "/api/v1/models", body);
+            JSONObject root = new JSONObject(json);
+            JSONObject data = root.optJSONObject("Data");
+            if (data == null) continue;
+            JSONArray arr = data.optJSONArray("Models");
+            if (arr == null) continue;
+            for (int i = 0; i < arr.length() && repos.size() < MAX_REPOS; i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj == null) continue;
+                String owner = obj.optString("Path", "");
+                String name = obj.optString("Name", "");
+                if (owner.isEmpty() || name.isEmpty()) continue;
+                String repoId = owner + "/" + name;
+                if (!repos.containsKey(repoId)) {
+                    repos.put(repoId, obj);
+                }
+            }
+        }
+
+        LinkedHashMap<String, ModelInfo> result = new LinkedHashMap<>();
+        for (JSONObject obj : repos.values()) {
+            String owner = obj.optString("Path", "");
+            String name = obj.optString("Name", "");
+            if (owner.isEmpty() || name.isEmpty()) continue;
+            String repoId = owner + "/" + name;
+            String listUrl = MODELSCOPE + "/api/v1/models/" + owner + "/" + name + "/repo/files?Recursive=true";
+            String listJson = httpGet(listUrl);
+            JSONObject listRoot = new JSONObject(listJson);
+            JSONObject listData = listRoot.optJSONObject("Data");
+            if (listData == null) continue;
+            JSONArray files = listData.optJSONArray("Files");
+            if (files == null) continue;
+
+            java.util.LinkedHashMap<String, Long> pathToSize = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.optJSONObject(i);
+                if (f == null) continue;
+                String path = f.optString("Path", "");
+                if (path.toLowerCase(Locale.US).endsWith(".gguf")) {
+                    pathToSize.put(path, f.optLong("Size", 0L));
+                }
+            }
+            if (pathToSize.isEmpty()) continue;
+
+            List<String> ggufPaths = new ArrayList<>(pathToSize.keySet());
+            java.util.Collections.sort(ggufPaths, (a, b) -> {
+                int sa = quantScore(a);
+                int sb = quantScore(b);
+                if (sa != sb) return sa - sb;
+                return a.compareTo(b);
+            });
+
+            int count = 0;
+            for (String path : ggufPaths) {
+                if (count >= MAX_FILES_PER_REPO) break;
+                String normKey = normalizeKey(repoId, path);
+                if (result.containsKey(normKey)) continue;
+                String encodedPath = path.contains("/") ? encodePath(path) : URLEncoder.encode(path, "UTF-8").replace("+", "%20");
+                ModelInfo info = new ModelInfo();
+                info.repoId = repoId;
+                info.fileName = path;
+                info.id = sanitizeId(repoId + "_" + path.replace(".gguf", ""));
+                info.name = new java.io.File(path).getName().replace(".gguf", "");
+                info.sizeBytes = pathToSize.getOrDefault(path, 0L);
+                info.downloadUrl = MODELSCOPE + "/models/" + owner + "/" + name + "/resolve/master/" + encodedPath;
+                info.source = MODELSCOPE;
+                detectTemplate(info);
+                result.put(normKey, info);
+                count++;
+            }
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    private static String encodePath(String path) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (String part : path.split("/")) {
+            if (sb.length() > 0) sb.append("/");
+            sb.append(URLEncoder.encode(part, "UTF-8").replace("+", "%20"));
+        }
+        return sb.toString();
+    }
+
+    private static String escapeJson(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
     private static int quantScore(String path) {
@@ -201,17 +307,52 @@ public class ModelHubSearch {
         conn.setInstanceFollowRedirects(true);
         int code = conn.getResponseCode();
         InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-        StringBuilder sb = new StringBuilder();
-        if (stream != null) {
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line).append("\n");
-            }
-        }
+        String text = readSafe(stream);
         if (code < 200 || code >= 300) {
-            throw new RuntimeException("HTTP " + code + ": " + sb.toString().trim());
+            throw new RuntimeException("HTTP " + code + ": " + text.trim());
         }
-        return sb.toString().trim();
+        return text;
+    }
+
+    private static String httpPutJson(String urlStr, String body) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setRequestMethod("PUT");
+        conn.setDoOutput(true);
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(20000);
+        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        byte[] payload = body.getBytes(StandardCharsets.UTF_8);
+        conn.setFixedLengthStreamingMode(payload.length);
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(payload);
+        }
+        int code = conn.getResponseCode();
+        InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+        String text = readSafe(stream);
+        if (code < 200 || code >= 300) {
+            throw new RuntimeException("HTTP " + code + ": " + text.trim());
+        }
+        return text;
+    }
+
+    private static String readSafe(InputStream stream) throws Exception {
+        if (stream == null) return "";
+        byte[] bytes = readAllBytes(stream);
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
+        return decoder.decode(ByteBuffer.wrap(bytes)).toString();
+    }
+
+    private static byte[] readAllBytes(InputStream stream) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = stream.read(buf)) != -1) {
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private static void postResult(final Callback callback, final List<ModelInfo> result, final String sourceUsed) {

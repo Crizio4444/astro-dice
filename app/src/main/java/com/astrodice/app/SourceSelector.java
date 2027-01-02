@@ -60,7 +60,7 @@ public class SourceSelector {
                         }
                     } else {
                         if (errors.length() > 0) errors.append("; ");
-                        errors.append(sourceName(r.source)).append(": ").append(r.error);
+                        errors.append(ModelHubSearch.sourceName(r.source)).append(": ").append(r.error);
                     }
                 }
             } finally {
@@ -84,8 +84,12 @@ public class SourceSelector {
         long start = System.currentTimeMillis();
         HttpURLConnection conn = null;
         try {
-            String sep = base.endsWith("/") ? "" : "/";
-            URL url = new URL(base + sep + "api/models?limit=1");
+            URL url;
+            if (base.contains("modelscope")) {
+                url = new URL(base + "/api/v1/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/repo/files?Recursive=true");
+            } else {
+                url = new URL(base + (base.endsWith("/") ? "" : "/") + "api/models?limit=1");
+            }
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(CONNECT_TIMEOUT);
@@ -102,13 +106,6 @@ public class SourceSelector {
         } finally {
             if (conn != null) conn.disconnect();
         }
-    }
-
-    private static String sourceName(String url) {
-        if (url == null) return "?";
-        if (url.contains("hf-mirror")) return "hf-mirror";
-        if (url.contains("huggingface")) return "huggingface";
-        return url;
     }
 
     private static class ProbeResult {

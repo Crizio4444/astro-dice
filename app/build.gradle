@@ -23,7 +23,7 @@ android {
     }
 
     aaptOptions {
-        noCompress 'gguf', 'part0', 'part1', 'part2'
+        noCompress 'part0', 'part1', 'part2'
     }
 
     packagingOptions {
