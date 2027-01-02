@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
         chatStore = new ChatStore(this);
         docxExporter = new DocxExporter(rulesEngine, chatStore);
         if (!sp().contains("ai_output_length")) {
-            sp().edit().putString("ai_output_length", "max").apply();
+            sp().edit().putString("ai_output_length", "quality").apply();
         }
 
         dicePlanet = findViewById(R.id.dice_planet);
@@ -626,7 +626,7 @@ public class MainActivity extends Activity {
             } else if (maxTokens <= 128) {
                 sb.append("Write one plain-text paragraph (2-3 sentences, ~60 words) interpreting the dice. ");
             } else if (maxTokens <= 256) {
-                sb.append("Write one plain-text paragraph interpreting the dice. 2-3 sentences, ~80 words. ");
+                sb.append("Write one complete plain-text paragraph interpreting the dice. About 80-120 words, with a summary followed by details. ");
             } else {
                 sb.append("Write one complete plain-text paragraph interpreting the dice. About 150-250 words, with a summary followed by details. ");
             }
@@ -642,7 +642,7 @@ public class MainActivity extends Activity {
             } else if (maxTokens <= 128) {
                 sb.append("根据骰面写一段中文解读（2-3 句，约 60 字）。 ");
             } else if (maxTokens <= 256) {
-                sb.append("根据骰面写一段中文解读（50-80 字），先概括再细节。 ");
+                sb.append("根据骰面写一段完整的中文解读（150-250 字），先概括整体含义，再补充细节。 ");
             } else {
                 sb.append("根据骰面写一段完整的中文解读（200-400 字），先概括整体含义，再补充细节。 ");
             }
@@ -876,7 +876,7 @@ public class MainActivity extends Activity {
         if ("balanced".equals(saved)) return 128;
         if ("quality".equals(saved)) return 256;
         if ("max".equals(saved)) return 512;
-        return 512;
+        return 256;
     }
 
     private int getMaxDisplayChars() {
