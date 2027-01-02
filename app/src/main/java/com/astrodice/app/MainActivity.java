@@ -130,8 +130,25 @@ public class MainActivity extends Activity {
             toast(rulesEngine.getLoadError());
         }
         modelManager = new ModelManager(this);
-        if (modelManager.getCurrentModelId() == null) {
-            modelManager.setCurrentModelId(BuildConfig.DEFAULT_MODEL.replace(".gguf", ""));
+        final String defaultModelId = BuildConfig.DEFAULT_MODEL.replace(".gguf", "");
+        String currentModelId = modelManager.getCurrentModelId();
+        if (currentModelId == null || !currentModelId.equals(defaultModelId)) {
+            // 升级或首次安装：清理旧模型文件，强制使用内置默认模型
+            if (currentModelId != null) {
+                File oldFile = modelManager.getModelFile(currentModelId);
+                if (oldFile != null && oldFile.exists()) oldFile.delete();
+            }
+            File modelsDir = modelManager.modelsDir();
+            File[] files = modelsDir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.getName().endsWith(".gguf")
+                            && !f.getName().equals(defaultModelId + ".gguf")) {
+                        f.delete();
+                    }
+                }
+            }
+            modelManager.setCurrentModelId(defaultModelId);
         }
         localAiClient = new LocalAiClient(this, modelManager);
         historyStore = new HistoryStore(this);
@@ -459,7 +476,7 @@ public class MainActivity extends Activity {
 
                     @Override
                     public void onError(String error) {
-                        tvAiStatus.setText(t("本地模型调用失败", "Local model call failed"));
+                        tvAiStatus.setText(t("本地模型调用失败：", "Local model call failed: ") + error);
                         handleAiResult(seq, historyId, null);
                     }
                 }, percent -> {
@@ -472,7 +489,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(String error) {
-                tvAiStatus.setText(t("本地模型准备失败", "Local model preparation failed"));
+                tvAiStatus.setText(t("本地模型准备失败：", "Local model preparation failed: ") + error);
                 handleAiResult(seq, historyId, null);
             }
         });
