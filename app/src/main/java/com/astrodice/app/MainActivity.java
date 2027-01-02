@@ -511,19 +511,26 @@ public class MainActivity extends Activity {
         if (text == null) return "";
         // Strip any reasoning / think block first, so its tokens don't truncate the real answer
         text = text.replaceAll("<\\|think\\|>[\\s\\S]*?<\\|/think\\|>", "");
-        // Truncate at the first occurrence of any special/end token
+        // Globally remove special/control tokens and their common malformed variants
         String[] stopTokens = {
-                "<|im_end|>", "<|im_start|>", "<|end|>",
-                "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
+                "<|im_end|>", "</im_end|>", "<|/im_end|>", "<|im_start|>", "<|/im_start|>",
+                "<|end|>", "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
                 "<|begin_of_text|>", "<|user|>", "<|assistant|>", "<end_of_turn>", "<start_of_turn>"
         };
         for (String token : stopTokens) {
-            int idx = text.indexOf(token);
-            if (idx >= 0) text = text.substring(0, idx);
+            text = text.replace(token, "");
         }
         // Remove markdown code blocks
         text = text.replaceAll("```[\\s\\S]*?```", "");
         text = text.replaceAll("`([^`]*)`", "$1");
+        // Remove JSON / structured blocks from the first '{' onward if it looks like JSON
+        int jsonStart = text.indexOf('{');
+        if (jsonStart >= 0) {
+            String candidate = text.substring(jsonStart);
+            if (candidate.contains(":") && candidate.contains("\"")) {
+                text = text.substring(0, jsonStart).trim();
+            }
+        }
         // Remove a duplicated assistant prefix if the model re-emits it
         text = text.replaceAll("^<\\|im_start\\|>\\s*assistant\\s*\\n?", "");
         // Trim and collapse whitespace
@@ -547,7 +554,7 @@ public class MainActivity extends Activity {
         // Filter meta/explanation lines and numbered list items
         String[] metaPhrases = {
                 "段解释", "词汇选择", "逻辑构建", "文本可视化", "解释部分", "解释关键词",
-                "1 段", "2 段", "3 段", "注：", "建议：", "说明："
+                "1 段", "2 段", "3 段", "注：", "建议：", "说明：", "整体含义", "详细解释"
         };
         String[] parts = text.split("\\n");
         StringBuilder sb = new StringBuilder();
@@ -574,6 +581,12 @@ public class MainActivity extends Activity {
             for (String part : parts) {
                 String trimmed = part.trim();
                 if (trimmed.isEmpty()) continue;
+                if (trimmed.length() > 1 && trimmed.charAt(0) == 'n') {
+                    char second = trimmed.charAt(1);
+                    if (second >= 0x4E00 && second <= 0x9FFF) {
+                        trimmed = trimmed.substring(1).trim();
+                    }
+                }
                 if (!foundCjk) {
                     boolean hasCjk = false;
                     for (int i = 0; i < trimmed.length(); ) {
@@ -591,15 +604,17 @@ public class MainActivity extends Activity {
                 sb.append(trimmed);
             }
         }
-        // Remove repeated paragraphs/sentences globally
+        // Remove repeated paragraphs/sentences globally, ignoring leading punctuation/spaces
         parts = sb.toString().split("\\n");
         sb = new StringBuilder();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (String part : parts) {
             String trimmed = part.trim();
             if (trimmed.isEmpty()) continue;
-            if (seen.contains(trimmed)) continue;
-            seen.add(trimmed);
+            String normalized = trimmed.replaceAll("^[^\\p{L}\\p{N}]+", "");
+            if (normalized.isEmpty()) continue;
+            if (seen.contains(normalized)) continue;
+            seen.add(normalized);
             if (sb.length() > 0) sb.append("\n");
             sb.append(trimmed);
         }
@@ -627,9 +642,9 @@ public class MainActivity extends Activity {
             } else if (maxTokens <= 256) {
                 sb.append("Write one complete plain-text paragraph interpreting the dice. About 80-120 words, with a summary followed by details. ");
             } else {
-                sb.append("Write one complete plain-text paragraph interpreting the dice. About 150-250 words, with a summary followed by details. ");
+                sb.append("Write one complete plain-text paragraph interpreting the dice. About 120-180 words, with a summary followed by details. ");
             }
-            sb.append("Do not use markdown, code blocks, lists, bullets, special tokens, or meta instructions. ");
+            sb.append("Do not use markdown, code blocks, lists, bullets, JSON, special tokens, numbers, or meta instructions. ");
             sb.append("Do not explain the rules, apologize, repeat sentences, or show your reasoning. ");
             sb.append("You must finish the interpretation within the token budget and not end with ellipses or a half sentence. ");
             sb.append("Current token budget: about ").append(maxTokens).append(" tokens. ");
@@ -641,11 +656,11 @@ public class MainActivity extends Activity {
             } else if (maxTokens <= 128) {
                 sb.append("根据骰面写一段中文解读（2-3 句，约 60 字）。 ");
             } else if (maxTokens <= 256) {
-                sb.append("根据骰面写一段完整的中文解读（150-250 字），先概括整体含义，再补充细节。 ");
+                sb.append("根据骰面写一段完整的中文解读（100-150 字），先概括整体含义，再补充一两句细节。 ");
             } else {
-                sb.append("根据骰面写一段完整的中文解读（200-400 字），先概括整体含义，再补充细节。 ");
+                sb.append("根据骰面写一段完整的中文解读（150-250 字），先概括整体含义，再补充细节。 ");
             }
-            sb.append("不要使用 markdown、代码块、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
+            sb.append("不要输出 markdown、代码块、JSON、列表、序号、<|think|> 等特殊标记，也不要输出任何元说明或提纲。 ");
             sb.append("不要解释规则、不要道歉、不要重复句子、不要展示思考过程。 ");
             sb.append("你必须在给出的 token 预算内写完，不要以省略号或半截句结尾。 ");
             sb.append("当前输出上限约 ").append(maxTokens).append(" tokens。 ");
