@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#050510">
+    android:background="#000000">
 
     <LinearLayout
         android:id="@+id/tab_bar"
@@ -57,7 +57,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="12dp"
                 android:text="@string/app_title"
-                android:textColor="#2660BD"
+                android:textColor="#5A6B9A"
                 android:textSize="30sp"
                 android:textStyle="bold" />
 
@@ -67,7 +67,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="8dp"
                 android:text="☉   ☽   ☿   ♀   ♂   ♃   ♄   ♅   ♆   ♇   ⚸   Π"
-                android:textColor="#992660BD"
+                android:textColor="#995A6B9A"
                 android:textSize="16sp" />
 
             <TextView
@@ -76,7 +76,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="4dp"
                 android:text="♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓"
-                android:textColor="#772660BD"
+                android:textColor="#775A6B9A"
                 android:textSize="13sp" />
 
             <TextView
@@ -122,7 +122,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="☉"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="34sp" />
 
                     <TextView
@@ -140,7 +140,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:text="@string/text_4"
-                        android:textColor="#B32660BD"
+                        android:textColor="#B35A6B9A"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -158,7 +158,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="♈"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="34sp" />
 
                     <TextView
@@ -176,7 +176,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:text="@string/text_5"
-                        android:textColor="#B32660BD"
+                        android:textColor="#B35A6B9A"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -194,7 +194,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Ⅰ"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="34sp" />
 
                     <TextView
@@ -212,7 +212,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:text="@string/text_6"
-                        android:textColor="#B32660BD"
+                        android:textColor="#B35A6B9A"
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -224,7 +224,7 @@
                 android:layout_marginTop="18dp"
                 android:background="@drawable/btn_bg_selector"
                 android:text="@string/btn_roll"
-                android:textColor="#000000"
+                android:textColor="#FFFFFF"
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:paddingTop="14dp"
@@ -244,7 +244,7 @@
                     android:id="@+id/tv_result_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -263,7 +263,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:lineSpacingExtra="4dp"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="14sp"
                     android:visibility="gone" />
 
@@ -304,7 +304,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/chat_title"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
@@ -323,7 +323,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/ai_model_label"
-                    android:textColor="#B32660BD"
+                    android:textColor="#B35A6B9A"
                     android:textSize="12sp" />
 
                 <TextView
@@ -383,7 +383,7 @@
                             android:layout_marginStart="8dp"
                             android:background="@drawable/btn_bg"
                             android:text="@string/text_11"
-                            android:textColor="#000000"
+                            android:textColor="#FFFFFF"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -411,7 +411,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/text_13"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
@@ -472,7 +472,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/btn_bg"
                             android:text="@string/text_16"
-                            android:textColor="#000000"
+                            android:textColor="#FFFFFF"
                             android:textSize="11sp" />
 
                         <Button
@@ -484,7 +484,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/btn_bg"
                             android:text="@string/text_17"
-                            android:textColor="#000000"
+                            android:textColor="#FFFFFF"
                             android:textSize="11sp" />
 
                         <Button
@@ -496,7 +496,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/btn_bg"
                             android:text="@string/text_18"
-                            android:textColor="#000000"
+                            android:textColor="#FFFFFF"
                             android:textSize="11sp" />
 
                         <Button
@@ -521,10 +521,11 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tv_history_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/text_20"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -584,7 +585,7 @@
                 android:layout_width="40dp"
                 android:layout_height="2dp"
                 android:layout_marginTop="4dp"
-                android:background="#2660BD" />
+                android:background="#5A6B9A" />
 
             <LinearLayout
                 android:id="@+id/history_list"
@@ -627,7 +628,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="12dp"
                 android:text="@string/ai_config_title"
-                android:textColor="#2660BD"
+                android:textColor="#5A6B9A"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -636,111 +637,134 @@
                 android:layout_height="2dp"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="4dp"
-                android:background="#2660BD" />
+                android:background="#5A6B9A" />
 
-            <CheckBox
-                android:id="@+id/cb_ai_enabled"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="@string/ai_enable_label"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp" />
+                android:background="@drawable/card_bg"
+                android:orientation="vertical"
+                android:padding="14dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="@string/ai_output_length_title"
-                android:textColor="#2660BD"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_output_length_recommend"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/ai_output_length_recommend"
-                android:textColor="#88FFFFFF"
-                android:textSize="11sp" />
-
-            <RadioGroup
-                android:id="@+id/rg_ai_output_length"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal">
-
-                <RadioButton
-                    android:id="@+id/rb_len_fast"
-                    android:layout_width="0dp"
+                <CheckBox
+                    android:id="@+id/cb_ai_enabled"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ai_len_fast"
+                    android:text="@string/ai_enable_label"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:textSize="15sp" />
 
-                <RadioButton
-                    android:id="@+id/rb_len_balanced"
-                    android:layout_width="0dp"
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ai_len_balanced"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="14dp"
+                    android:text="@string/ai_output_length_title"
+                    android:textColor="#5A6B9A"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-                <RadioButton
-                    android:id="@+id/rb_len_quality"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tv_output_length_recommend"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ai_len_quality"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="2dp"
+                    android:text="@string/ai_output_length_recommend"
+                    android:textColor="#88FFFFFF"
+                    android:textSize="11sp" />
 
-                <RadioButton
-                    android:id="@+id/rb_len_max"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rg_ai_output_length"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ai_len_max"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-            </RadioGroup>
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
 
-            <RadioGroup
-                android:id="@+id/rg_ai_mode"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
+                    <RadioButton
+                        android:id="@+id/rb_len_fast"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/ai_len_fast"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
 
-                <RadioButton
-                    android:id="@+id/rb_ai_local"
-                    android:layout_width="0dp"
+                    <RadioButton
+                        android:id="@+id/rb_len_balanced"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/ai_len_balanced"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_len_quality"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/ai_len_quality"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_len_max"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/ai_len_max"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:checked="true"
+                    android:layout_marginTop="14dp"
                     android:text="@string/ai_mode_local"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:textColor="#5A6B9A"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-                <RadioButton
-                    android:id="@+id/rb_ai_remote"
-                    android:layout_width="0dp"
+                <RadioGroup
+                    android:id="@+id/rg_ai_mode"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ai_mode_remote"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
-            </RadioGroup>
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_ai_local"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:checked="true"
+                        android:gravity="center"
+                        android:text="@string/ai_mode_local"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_ai_remote"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/ai_mode_remote"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+                </RadioGroup>
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/ai_local_panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/card_bg"
                 android:orientation="vertical"
                 android:padding="14dp">
@@ -749,7 +773,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/ai_local_title"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -757,7 +781,7 @@
                     android:layout_width="32dp"
                     android:layout_height="2dp"
                     android:layout_marginTop="4dp"
-                    android:background="#2660BD" />
+                    android:background="#5A6B9A" />
 
                 <TextView
                     android:id="@+id/tv_local_model_status"
@@ -768,18 +792,40 @@
                     android:textColor="#99FFFFFF"
                     android:textSize="12sp" />
 
-                <Button
-                    android:id="@+id/btn_get_device_info"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="@drawable/btn_bg_selector"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:text="@string/btn_get_device_info"
-                    android:textColor="#000000"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_get_device_info"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg_selector"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:text="@string/btn_get_device_info"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_search_models"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_bg_outline"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:text="@string/btn_search_models"
+                        android:textColor="#5A6B9A"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/tv_device_info"
@@ -790,19 +836,6 @@
                     android:text=""
                     android:textColor="#BBFFFFFF"
                     android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btn_search_models"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/btn_bg_outline"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:text="@string/btn_search_models"
-                    android:textColor="#2660BD"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_search_status"
@@ -816,9 +849,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="16dp"
                     android:text="@string/ai_recommended_models"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -830,11 +863,12 @@
                     android:orientation="vertical" />
 
                 <TextView
+                    android:id="@+id/tv_installed_models_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="16dp"
                     android:text="@string/ai_installed_models"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -854,23 +888,24 @@
                     android:paddingTop="12dp"
                     android:paddingBottom="12dp"
                     android:text="@string/btn_load_model"
-                    android:textColor="#000000"
+                    android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="16dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tv_local_log_title"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/ai_local_log_title"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -895,7 +930,7 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="2dp"
-                        android:background="#2660BD" />
+                        android:background="#5A6B9A" />
 
                     <ScrollView
                         android:id="@+id/sv_local_model_log"
@@ -919,7 +954,7 @@
                 android:id="@+id/ai_remote_panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/card_bg"
                 android:orientation="vertical"
                 android:padding="14dp"
@@ -929,7 +964,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/ai_remote_title"
-                    android:textColor="#2660BD"
+                    android:textColor="#5A6B9A"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -937,7 +972,7 @@
                     android:layout_width="32dp"
                     android:layout_height="2dp"
                     android:layout_marginTop="4dp"
-                    android:background="#2660BD" />
+                    android:background="#5A6B9A" />
 
                 <EditText
                     android:id="@+id/et_ai_api_url"
@@ -992,7 +1027,7 @@
                         android:paddingTop="12dp"
                         android:paddingBottom="12dp"
                         android:text="@string/btn_test_connection"
-                        android:textColor="#2660BD"
+                        android:textColor="#5A6B9A"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -1006,7 +1041,7 @@
                         android:paddingTop="12dp"
                         android:paddingBottom="12dp"
                         android:text="@string/btn_save"
-                        android:textColor="#000000"
+                        android:textColor="#FFFFFF"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -1016,7 +1051,7 @@
                 android:id="@+id/tv_ai_config_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="14dp"
                 android:text="@string/ai_config_status"
                 android:textColor="#99FFFFFF"
                 android:textSize="13sp" />

@@ -4,6 +4,6 @@
     <solid android:color="#00000000" />
     <stroke
         android:width="1.5dp"
-        android:color="#2660BD" />
+        android:color="#4A5A8A" />
     <corners android:radius="28dp" />
 </shape>

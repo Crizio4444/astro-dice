@@ -60,9 +60,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_RULES = 102;
 
     private static final boolean IS_EN = "en".equals(BuildConfig.APP_LANGUAGE);
-    private static final int ACCENT = 0xFF2660BD;
-    private static final int ACCENT_TRANSLUCENT = 0xB32660BD;
-    private static final int GOLD = 0xFFC8A415;
+    private static final int ACCENT = 0xFF5A6B9A;
+    private static final int ACCENT_TRANSLUCENT = 0xB35A6B9A;
 
     private final Random random = new Random();
     private final SecureRandom rollRandom = new SecureRandom();
@@ -83,7 +82,7 @@ public class MainActivity extends Activity {
     private ScrollView mainScroll;
     private EditText etQuestion;
     private Button btnRoll;
-    private TextView tvHistoryAll, tvHistoryFav;
+    private TextView tvHistoryTitle, tvHistoryAll, tvHistoryFav;
     private Button btnClearHistory, btnExportFavorites, btnChatSend;
     private TextView tvAstrologerStatus, chatTitle, tvAiModel, tvAiStatus, tvFooter;
     private LinearLayout chatPanel, chatMessages;
@@ -115,6 +114,7 @@ public class MainActivity extends Activity {
     private ScrollView svLocalModelLog;
     private Button btnGetDeviceInfo, btnSearchModels, btnLoadModel, btnClearModelLog;
     private LinearLayout llSearchResults, llInstalledModels;
+    private TextView tvInstalledModelsTitle, tvLocalLogTitle;
     private int selectedTab = 0;
     private final StringBuilder localModelLog = new StringBuilder();
     private static final int MAX_LOCAL_MODEL_LOG_LINES = 200;
@@ -178,6 +178,7 @@ public class MainActivity extends Activity {
         etQuestion = findViewById(R.id.et_question);
         btnRoll = findViewById(R.id.btn_roll);
         btnRoll.setText(t("✦ 掷 骰 子 ✦", "✦ Roll Dice ✦"));
+        tvHistoryTitle = findViewById(R.id.tv_history_title);
         tvHistoryAll = findViewById(R.id.tv_history_all);
         tvHistoryFav = findViewById(R.id.tv_history_fav);
         btnClearHistory = findViewById(R.id.btn_clear_history);
@@ -243,6 +244,8 @@ public class MainActivity extends Activity {
         btnClearModelLog = findViewById(R.id.btn_clear_model_log);
         llSearchResults = findViewById(R.id.ll_search_results);
         llInstalledModels = findViewById(R.id.ll_installed_models);
+        tvInstalledModelsTitle = findViewById(R.id.tv_installed_models_title);
+        tvLocalLogTitle = findViewById(R.id.tv_local_log_title);
 
         setupAiConfigPanel();
         updateAiModelLabel();
@@ -285,6 +288,20 @@ public class MainActivity extends Activity {
         if (tvFooter != null) {
             tvFooter.setText(IS_EN ? "✦ by Criz · AGPL3 Open Source ✦" : "✦ by Criz · AGPL3 开源 ✦");
         }
+        applyEnglishLabels();
+    }
+
+    private void applyEnglishLabels() {
+        if (!IS_EN) return;
+        if (tvTabMain != null) tvTabMain.setText("Astro");
+        if (tvTabAiConfig != null) tvTabAiConfig.setText("AI Config");
+        if (tvHistoryTitle != null) tvHistoryTitle.setText("History");
+        if (tvHistoryAll != null) tvHistoryAll.setText("All");
+        if (tvHistoryFav != null) tvHistoryFav.setText("Favorites");
+        if (btnClearHistory != null) btnClearHistory.setText("Clear");
+        if (tvInstalledModelsTitle != null) tvInstalledModelsTitle.setText("Installed models");
+        if (tvLocalLogTitle != null) tvLocalLogTitle.setText("Local model log");
+        if (tvAiConfigStatus != null) tvAiConfigStatus.setText("Status");
     }
 
     // ---------- 掷骰 ----------
@@ -870,7 +887,7 @@ public class MainActivity extends Activity {
         bubble.setText(content);
         bubble.setTextSize(14);
         if ("user".equals(role)) {
-            bubble.setTextColor(0xFF000000);
+            bubble.setTextColor(0xFFFFFFFF);
             bubble.setBackgroundResource(R.drawable.chat_bubble_user);
         } else {
             bubble.setTextColor(0xFFE8E8E8);
@@ -1247,7 +1264,7 @@ public class MainActivity extends Activity {
     private Button smallButton(String text) {
         Button b = new Button(this);
         b.setText(text);
-        b.setTextColor(0xFF000000);
+        b.setTextColor(0xFFFFFFFF);
         b.setBackgroundResource(R.drawable.btn_bg);
         b.setTextSize(11);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(32));
@@ -1660,7 +1677,7 @@ public class MainActivity extends Activity {
                 TextView star = new TextView(this);
                 boolean fav = it.optBoolean("fav", false);
                 star.setText(fav ? "★" : "☆");
-                star.setTextColor(fav ? GOLD : 0x88FFFFFF);
+                star.setTextColor(fav ? ACCENT : 0x88FFFFFF);
                 star.setTextSize(18);
                 star.setOnClickListener(v -> {
                     historyStore.toggleFavorite(itemId);

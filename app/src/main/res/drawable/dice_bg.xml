@@ -6,10 +6,10 @@
         android:gradientRadius="80%p"
         android:centerX="0.5"
         android:centerY="0.35"
-        android:startColor="#151B3D"
-        android:endColor="#050510" />
+        android:startColor="#1A1A1A"
+        android:endColor="#0A0A0A" />
     <stroke
         android:width="1.5dp"
-        android:color="#2660BD" />
+        android:color="#4A5A8A" />
     <corners android:radius="20dp" />
 </shape>
