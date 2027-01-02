@@ -28,7 +28,8 @@ public class LocalAiClient {
     private static final long GENERATE_TIMEOUT_MS = 90000;
     private static final String[] STOP_SEQUENCES = {
             "<|im_end|>", "<|end|>", "<|im_start|>", "<|think|>", "<|/think|>",
-            "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>"
+            "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
+            "<end_of_turn>", "<start_of_turn>"
     };
 
     private final Context context;

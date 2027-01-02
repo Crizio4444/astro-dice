@@ -141,8 +141,7 @@ public class ChatStore {
     public String toPrompt(String historyId, String systemPrompt, String template) {
         JSONArray messages = messages(historyId);
         StringBuilder sb = new StringBuilder();
-        boolean isLlama3 = "llama3".equals(template);
-        if (isLlama3) {
+        if ("llama3".equals(template)) {
             sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n")
               .append(systemPrompt).append("<|eot_id|>");
             for (int i = 0; i < messages.length(); i++) {
@@ -159,6 +158,34 @@ public class ChatStore {
                 }
             }
             sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n");
+        } else if ("phi3".equals(template)) {
+            sb.append("<|system|>").append(systemPrompt).append("<|end|>");
+            for (int i = 0; i < messages.length(); i++) {
+                JSONObject msg = messages.optJSONObject(i);
+                if (msg == null) continue;
+                String role = msg.optString("role");
+                String content = msg.optString("content");
+                if ("user".equals(role)) {
+                    sb.append("<|user|>").append(content).append("<|end|>");
+                } else if ("assistant".equals(role)) {
+                    sb.append("<|assistant|>").append(content).append("<|end|>");
+                }
+            }
+            sb.append("<|assistant|>");
+        } else if ("gemma".equals(template)) {
+            sb.append("<start_of_turn>user\n").append(systemPrompt).append("<end_of_turn>\n");
+            for (int i = 0; i < messages.length(); i++) {
+                JSONObject msg = messages.optJSONObject(i);
+                if (msg == null) continue;
+                String role = msg.optString("role");
+                String content = msg.optString("content");
+                if ("user".equals(role)) {
+                    sb.append("<start_of_turn>user\n").append(content).append("<end_of_turn>\n");
+                } else if ("assistant".equals(role)) {
+                    sb.append("<start_of_turn>model\n").append(content).append("<end_of_turn>\n");
+                }
+            }
+            sb.append("<start_of_turn>model\n");
         } else {
             sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n");
             for (int i = 0; i < messages.length(); i++) {

@@ -589,7 +589,7 @@ public class MainActivity extends Activity {
         String[] stopTokens = {
                 "<|im_end|>", "<|im_start|>", "<|think|>", "<|/think|>", "<|end|>",
                 "<|eot_id|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
-                "<|begin_of_text|>", "<|user|>", "<|assistant|>"
+                "<|begin_of_text|>", "<|user|>", "<|assistant|>", "<end_of_turn>", "<start_of_turn>"
         };
         for (String token : stopTokens) {
             int idx = text.indexOf(token);
@@ -647,6 +647,15 @@ public class MainActivity extends Activity {
                     + "<|start_header_id|>user<|end_header_id|>\n\n" + user + "<|eot_id|>"
                     + "<|start_header_id|>assistant<|end_header_id|>\n\n";
         }
+        if ("phi3".equals(template)) {
+            return "<|system|>" + system + "<|end|>"
+                    + "<|user|>" + user + "<|end|>"
+                    + "<|assistant|>";
+        }
+        if ("gemma".equals(template)) {
+            return "<start_of_turn>user\n" + system + "\n" + user + "<end_of_turn>\n"
+                    + "<start_of_turn>model\n";
+        }
         return "<|im_start|>system\n" + system + "<|im_end|>\n"
                 + "<|im_start|>user\n" + user + "<|im_end|>\n"
                 + "<|im_start|>assistant\n";
@@ -654,6 +663,8 @@ public class MainActivity extends Activity {
 
     private String detectTemplate(String modelId) {
         String text = (modelId == null ? "" : modelId).toLowerCase(Locale.US);
+        if (text.contains("phi")) return "phi3";
+        if (text.contains("gemma")) return "gemma";
         if (text.contains("qwen") || text.contains("chatglm") || text.contains("baichuan")) return "qwen2";
         return "llama3";
     }
@@ -1220,19 +1231,23 @@ public class MainActivity extends Activity {
         if (IS_EN) {
             if (high) {
                 list.add("llama-3.2-3b-instruct q4_k_m gguf");
-                list.add("llama-3.2-1b-instruct q4_k_m gguf");
+                list.add("qwen3-1.7b-instruct q4_k_m gguf");
             } else {
                 list.add("llama-3.2-1b-instruct q4_k_m gguf");
+                list.add("qwen3-1.7b-instruct q4_k_m gguf");
             }
-            list.add("llama-3.2-1b-instruct iq3_m gguf");
+            list.add("phi-4-mini-instruct q4_k_m gguf");
+            list.add("gemma-2-2b-it q4_k_m gguf");
         } else {
             if (high) {
                 list.add("qwen2.5-3b-instruct q4_k_m gguf");
-                list.add("qwen2.5-1.5b-instruct q4_k_m gguf");
+                list.add("qwen3-1.7b-instruct q4_k_m gguf");
             } else {
                 list.add("qwen2.5-1.5b-instruct q4_k_m gguf");
+                list.add("qwen3-1.7b-instruct q4_k_m gguf");
             }
-            list.add("qwen2.5-0.5b-instruct gguf");
+            list.add("phi-4-mini-instruct q4_k_m gguf");
+            list.add("qwen2.5-0.5b-instruct q4_k_m gguf");
         }
         return list;
     }
