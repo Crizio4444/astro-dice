@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-- **安卓 App**（`app/`，Java、单 Activity `MainActivity.java`）：掷行星·星座·宫位三颗骰子，按「一条河」流水十二境体系生成解读；掷骰后本地规则解读先显示，再由内置本地模型（llama.cpp + unsloth/Qwen3-0.6B-GGUF Q4_K_M）生成 AI 综合段自动追加（失败则保留本地结果）。另有独立英文版模块 `app-en/`，共用同一份 Java 代码与模型文件，仅界面语言与 system prompt 不同。
+- **安卓 App**（`app/`，Java、单 Activity `MainActivity.java`）：掷行星·星座·宫位三颗骰子，按「一条河」流水十二境体系生成解读；掷骰后本地规则解读先显示，再由内置本地模型（llama.cpp + Qwen/Qwen2.5-0.5B-Instruct-GGUF Q4_K_M）生成 AI 综合段自动追加（失败则保留本地结果）。另有独立英文版模块 `app-en/`，共用同一份 Java 代码与模型文件，仅界面语言与 system prompt 不同。
 
 ## 关键命令
 
