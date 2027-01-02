@@ -39,6 +39,7 @@ public class LocalAiClient {
 
     private boolean modelLoaded = false;
     private boolean preparing = false;
+    private final java.util.List<Callback> pendingCallbacks = new java.util.ArrayList<>();
 
     public interface Callback {
         void onResult(String text);
@@ -60,9 +61,13 @@ public class LocalAiClient {
         return preparing;
     }
 
-    public void ensureModel(final Callback callback) {
+    public synchronized void ensureModel(final Callback callback) {
         if (modelLoaded) {
             callback.onResult("");
+            return;
+        }
+        pendingCallbacks.add(callback);
+        if (preparing) {
             return;
         }
         String currentId = modelManager.getCurrentModelId();
@@ -73,11 +78,13 @@ public class LocalAiClient {
         final String modelId = currentId;
         final File modelFile = modelManager.getModelFile(modelId);
         if (modelFile == null) {
+            pendingCallbacks.remove(callback);
             callback.onError("未选择本地模型");
             return;
         }
         preparing = true;
         executor.execute(() -> {
+            String error = null;
             try {
                 if (!modelFile.exists()) {
                     if (modelId.equals(BUILT_IN_MODEL_ID)) {
@@ -88,17 +95,22 @@ public class LocalAiClient {
                 }
                 boolean ok = LlamaBridge.nativeLoadModel(modelFile.getAbsolutePath());
                 modelLoaded = ok;
-                preparing = false;
-                final String error = ok ? null : "无法加载本地模型";
-                handler.post(() -> {
-                    if (error == null) callback.onResult("");
-                    else callback.onError(error);
-                });
+                if (!ok) error = "无法加载本地模型";
             } catch (Exception e) {
                 modelLoaded = false;
+                error = e.getMessage() == null ? "模型准备失败" : e.getMessage();
+            }
+            final String finalError = error;
+            synchronized (LocalAiClient.this) {
                 preparing = false;
-                final String err = e.getMessage() == null ? "模型准备失败" : e.getMessage();
-                handler.post(() -> callback.onError(err));
+                final java.util.List<Callback> listeners = new java.util.ArrayList<>(pendingCallbacks);
+                pendingCallbacks.clear();
+                handler.post(() -> {
+                    for (Callback cb : listeners) {
+                        if (finalError == null) cb.onResult("");
+                        else cb.onError(finalError);
+                    }
+                });
             }
         });
     }

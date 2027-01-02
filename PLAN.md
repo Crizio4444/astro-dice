@@ -1,121 +1,95 @@
-# AstroDice 本地 AI + 英文版实施计划
+# AstroDice 内置专用本地模型实施计划
 
 ## 上下文
 
-用户要求 AstroDice Android App 实现：
-1. **完全离线 AI 解读/对话**：不再依赖 Moonshot/自定义远程 API，在设备本地运行小模型。
-2. **中文版升级**：现有 `app/` 模块引入本地中文模型。
-3. **新增英文版 APK**：新建 `app-en/` 模块，全英文 UI + 英文 AI + 英文规则库，独立打包。
+用户要求 AstroDice Android App：
+1. **完全离线**：不再依赖远程 API，所有 AI 解读与对话由本地模型完成。
+2. **蒸馏一个专用小模型**：以学生模型 Qwen3-1.7B-Instruct 为基座，针对占星骰子解读任务做领域蒸馏。
+3. **移除 AI 配置页**：打开 App 即自动加载内置模型，无需用户手动配置。
+4. **同时维护中文版 `app/` 与英文版 `app-en/`**。
+
+## 关于 Qwen4 的说明
+
+用户曾考虑改用“最新的 qwen4”。经检索，目前公开可获取的 **Qwen4 系列只有 35B-A3B MoE**（如 `unsloth/Qwen4-35B-A3B-GGUF`），**没有 1.7B 级别的小模型**，无法在手机上本地运行。因此本计划仍采用 **Qwen3-1.7B-Instruct Q4_K_M** 作为内置模型，这也是当前社区验证过的、能在中端手机上跑的中文小模型。
 
 ## 方案概述
 
-- 引入 **llama.cpp** 作为本地推理引擎，通过 JNI 暴露给 Java 层。
-- 中文版打包 **Qwen3-1.7B-Instruct Q4_K_M**（约 1.1 GB，Apache 2.0）。
-- 英文版打包 **Phi-4 Mini 3.8B Instruct Q4_K_M**（约 2.5 GB，MIT）。
-- 两个 App 共用同一个 llama.cpp JNI 模块，但各自打包不同模型文件。
-- 彻底离线，移除远程 API 设置与网络请求代码；本地模型失败时仅回退到本地规则综合，不再调用任何远程服务。
-- 仅支持 `arm64-v8a` ABI，降低构建复杂度和 APK 体积。
+- **内置模型**：`qwen3-1.7b-instruct-q4_k_m.gguf`（约 1.1 GB，Apache 2.0）。
+- **中文版与英文版共用同一模型文件**：因为 Qwen3-1.7B-Instruct 同时支持中英文指令，只需 system prompt 与规则文件区分语言即可。
+- **移除 AI 配置页**：删除顶部“占星 / AI 配置”切换栏及所有配置 UI；启动时自动 `prepareLocalModel()`。
+- **自动加载**：`LocalAiClient.ensureModel()` 在首次需要时把 `assets/models/*.gguf` 释放到 `files/models/` 并加载。
+- **蒸馏脚本**：在 `tools/distill/` 提供完整脚本，但由于本机无 GPU 且未安装 torch，真正的 LoRA 训练需在 GPU 机器或 Colab 上执行。
 
 ## 关键变更
 
-### 1. 新增 llama.cpp JNI 模块
+### 1. MainActivity.java（已完成草案）
 
-路径：`libllama/`
+- 删除 AI 配置页相关字段、控件与 `setupAiConfigPanel()`。
+- 删除远程 API 相关代码：`isRemoteMode()`、`getApiUrl()`、`getApiKey()`、`getApiModel()`、`buildRemoteMessages()` 等。
+- 简化 `updateAiModelLabel()`，仅显示当前本地模型 ID。
+- 新增 `prepareLocalModel()`，在 `onCreate()` 中自动调用。
+- `getAiMaxTokens()` 默认值改为 128。
+- 在 `buildChatPrompt()` / `detectTemplate()` 中新增 **Qwen3** 分支（使用 `<|im_start|>system/.../user/.../assistant` 模板）。
 
-内容：
-- `src/main/cpp/llama.cpp`：llama.cpp 源码子模块或拷贝。
-- `src/main/cpp/jni-bridge.cpp`：JNI 封装，暴露以下接口：
-  - `nativeLoadModel(String modelPath)`
-  - `nativeSetPrompt(String systemPrompt, String userPrompt)`
-  - `nativeGenerate(int maxTokens, float temperature)` → 返回生成文本
-  - `nativeStop()`
-  - `nativeUnload()`
-- `build.gradle`：NDK + CMake 配置，abiFilters `arm64-v8a`。
+### 2. 布局与资源
 
-### 2. 新增 LocalAiClient
+- `app/src/main/res/layout/activity_main.xml`：已移除 AI 配置页 ScrollView 与顶部 Tab 栏。
+- 清理 `strings.xml`：删除 `tab_main`、`tab_ai_config`、`ai_config_title` 等已废弃条目。
+- 英文版 `app-en/src/main/res/values-en/strings.xml` 同步清理。
 
-路径：`app/src/main/java/com/astrodice/app/LocalAiClient.java`
+### 3. 模型文件与构建配置
 
-职责：
-- 首次运行时把 `assets/*.gguf` 复制到 `getFilesDir()`（APK 内模型文件过大时 `assets` 读取效率低，需先释放到文件系统）。
-- 管理模型加载/卸载生命周期。
-- 实现与现有 `AiClient.Callback` 兼容的同步/异步生成接口，让 `MainActivity` 改动最小化。
+- 下载 `qwen3-1.7b-instruct-q4_k_m.gguf` 到：
+  - `app/src/main/assets/models/`
+  - `app-en/src/main/assets/models/`（复用同一文件，可硬链接节省磁盘）
+- 删除旧模型 `lfm2.5-230m-q4_0.gguf`。
+- 更新 `app/build.gradle` 与 `app-en/build.gradle`：
+  - `DEFAULT_MODEL` 改为 `"qwen3-1.7b-instruct-q4_k_m.gguf"`
+  - `versionName` 保持 `0.2`
 
-### 3. MainActivity 改造
+### 4. 蒸馏脚本 `tools/distill/`
 
-- 在 AI 设置中新增「使用本地模型」开关（默认开启）。
-- `requestAi()` 直接调用 `LocalAiClient`。
-- 本地模型失败时，显示「AI 解读不可用」提示，并保留本地规则综合作为唯一兜底。
-- 加载模型时显示进度提示（模型释放 + 加载可能耗时数秒到数十秒）。
+- `generate_synthetic_data.py`：基于 `rules.json` 批量生成（骰面，问题，参考解读）训练样本。
+- `train_lora.py`：使用 transformers + peft 在 Qwen3-1.7B-Instruct 上做 LoRA 微调。
+- `convert_to_gguf.py`：将微调后的模型转换为 GGUF（调用 llama.cpp 的 `convert_hf_to_gguf.py`）。
+- `README.md`：环境准备、训练命令、Colab 一键运行说明。
 
-### 4. 模型文件管理
-
-- 中文版：`app/src/main/assets/models/qwen3-1.7b-instruct-q4_k_m.gguf`
-- 英文版：`app-en/src/main/assets/models/phi-4-mini-3.8b-instruct-q4_k_m.gguf`
-- `.gitattributes` 配置 LFS 或 `.gitignore` 忽略模型文件（模型权重不入 Git）。
-
-### 5. 新增英文版 app-en 模块
-
-- `app-en/build.gradle`：application 插件，applicationId `com.astrodice.app.en`，依赖 `libllama`。
-- `app-en/src/main/`：
-  - 全英文 `activity_main.xml` 字符串。
-  - 英文版 `strings.xml`。
-  - 复制并英文化的 `MainActivity.java`（或提取字符串资源后共用同一份 Java，推荐后者减少维护成本）。
-  - 英文版 system prompt：`You are an astrological dice interpreter...`
-  - 英文版 `rules_en.json`：对应 `rules.json` 的英文翻译，结构一致。
-
-### 6. rules.json 同步
-
-- 中文版：`app/src/main/assets/rules.json`（保持中文）。
-- 英文版：`app-en/src/main/assets/rules_en.json`（英文翻译）。
-- 校验脚本 `astro-dice/scripts/roll.js --check` 扩展为同时检查两份规则文件结构。
-
-### 7. 顶层 settings.gradle / build.gradle 调整
-
-- `settings.gradle` 增加 `include ':libllama', ':app-en'`。
-- 根 `build.gradle` 配置 NDK 版本（建议 NDK 28 或 29）。
+> 说明：当前环境没有 GPU、`nvidia-smi` 不存在、`torch` 未安装，因此无法在本机执行训练。脚本写好后可交给用户在 GPU 环境运行。
 
 ## 构建与验证
 
 ### 构建命令
 
 ```bash
-# 中文版 debug
-./gradlew :app:assembleDebug
-
-# 英文版 debug
-./gradlew :app-en:assembleDebug
-
-# 校验规则
-node astro-dice/scripts/roll.js --check
+export JAVA_HOME=/c/Users/Criz/jdk17/jdk-17
+export PATH=$JAVA_HOME/bin:$PATH
+./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :app-en:assembleDebug
 ```
 
 ### 验证项
 
-1. 中文版 APK 安装后，关闭网络，掷骰子，确认能生成中文 AI 解读。
-2. 英文版 APK 安装后，关闭网络，掷骰子，确认能生成英文 AI 解读。
-3. 关闭网络后，中文版/英文版均能独立完成 AI 解读；本地模型失败时只显示本地规则综合。
-4. 两个 APK 同时安装不冲突（不同 applicationId）。
-5. 历史记录、AI 对话、导出功能在英/中文版均正常。
+1. 中文版与英文版 APK 均能在无网络环境下安装并启动。
+2. 启动后自动加载内置模型，状态文本显示“本地模型已就绪”。
+3. 掷骰子后自动生成 AI 解读；若模型失败保留本地规则综合。
+4. AI 对话窗口可正常进行多轮问答。
+5. 历史记录、收藏、导出功能正常。
+6. 两个 APK 可同时安装（`com.astrodice.app` 与 `com.astrodice.app.en`）。
 
-## 假设
+## 风险与假设
 
-1. 用户接受 APK 体积：中文版 ~1.2 GB，英文版 ~2.6 GB。
-2. 构建环境将升级为需要 Android NDK + CMake。
-3. 模型权重文件（.gguf）不进入 Git，由用户单独准备/下载后放入对应目录。
-4. 仅支持 Android 7.0+ 的 64 位设备（minSdk 24，abi arm64-v8a）。
-5. 插件 `astro-dice/` 暂不做英文版，本次只改造 App。
-6. 英文版规则库 `rules_en.json` 由用户提供翻译，或先由我搭建框架并填充示例条目。
-
-## 回退策略
-
-- 本地模型失败时，App 自动回退到本地规则综合，保证核心功能可用。
-- 如果 llama.cpp JNI 构建在 minSdk 24 下遇到不可解决问题，可提升 minSdk 到 26（但会损失部分旧设备）。
+1. **APK 体积**：单个 APK 约 1.1 GB，安装包较大，需要用户设备有足够存储。
+2. **首次启动耗时**：需从 assets 释放模型到文件系统，首次启动可能耗时数秒到数十秒。
+3. **推理速度**：纯 CPU 推理，1.7B 模型在 G100 级别 CPU 上生成速度较慢，但可接受。
+4. **模型来源**：从 `PatnaikAshish/Qwen3-1.7B-Instruct-Q4_K_M-GGUF`（hf-mirror 镜像）下载，Apache 2.0 许可。
+5. **蒸馏训练不在本机执行**：仅交付脚本，真正训练需 GPU/Colab。
 
 ## 实施顺序
 
-1. 搭建 `libllama` JNI 模块，验证能加载任意小模型并生成文本。
-2. 改造中文版 `app/`，接入 `LocalAiClient`，默认启用本地模型。
-3. 创建 `app-en/` 模块，复制/英文化资源和代码，接入 Phi-4 Mini。
-4. 同步两份 `rules.json` 结构，扩展校验脚本。
-5. 构建、测试、修复，最终分别 assembleDebug/assembleRelease。
+1. 审批本计划。
+2. 等待模型下载完成，确认文件完整性。
+3. 完成 MainActivity 清理与 Qwen3 模板适配（已做草案，待下载后构建验证）。
+4. 创建 `tools/distill/` 脚本。
+5. 构建中文版与英文版 APK。
+6. 复制 APK 到桌面。
+7. 提交并推送。

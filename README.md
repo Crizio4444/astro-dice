@@ -1,6 +1,6 @@
 # 占星骰子 / AstroDice
 
-一个完全离线的占星骰子安卓 App：掷出三颗骰子（行星 · 星座 · 宫位），按本地规则生成解读，并可选择在本地运行小模型生成 AI 综合段。
+一个完全离线的占星骰子安卓 App：掷出三颗骰子（行星 · 星座 · 宫位），按本地规则生成解读，并由内置本地小模型自动生成 AI 综合段。
 
 - 中文版包名：`com.astrodice.app`
 - 英文版包名：`com.astrodice.app.en`
@@ -12,8 +12,8 @@
 - **AI 解读默认开启**：掷骰后自动加载本地模型生成 AI 综合段，无需开关设置。
 - **AI 对话可收起**：AI 对话窗口标题栏可点击展开/收起，状态自动保存。
 - **本地规则编辑器**：「占星师专属功能」提供 JSON 编辑器，可保存/恢复/导入/导出自定义规则。
-- **模型体积优化**：中文版约 1.0 GB，英文版约 1.9 GB，均可在单 assets 文件内打包。
-- **APK 命名区分语言**：构建产物自动命名为 `AstroDice-zh-debug-v1.1.apk` / `AstroDice-en-debug-v1.1.apk`。
+- **内置中文通用模型**：中文/英文版均打包 `Qwen3-1.7B-Instruct-Q4_K_M.gguf`（约 1.1 GB），中英双语指令能力兼顾。
+- **APK 命名区分语言**：构建产物自动命名为 `AstroDice-zh-debug-v0.2.apk` / `AstroDice-en-debug-v0.2.apk`。
 - **仅支持 arm64-v8a**：本地 AI 推理目前只编译了 arm64 架构。
 
 > 解读内容全部来自 `app/src/main/assets/rules.json`，想换成你自己的解读方法，改这一个文件就行，不用动代码。英文版对应 `app-en/src/main/assets/rules_en.json`（当前是中文拷贝，需要自行翻译）。
@@ -32,11 +32,11 @@
 ```bash
 # 中文版
 ./gradlew :app:assembleDebug
-# APK 在 app/build/outputs/apk/debug/AstroDice-zh-debug-v1.1.apk
+# APK 在 app/build/outputs/apk/debug/AstroDice-zh-debug-v0.2.apk
 
 # 英文版
 ./gradlew :app-en:assembleDebug
-# APK 在 app-en/build/outputs/apk/debug/AstroDice-en-debug-v1.1.apk
+# APK 在 app-en/build/outputs/apk/debug/AstroDice-en-debug-v0.2.apk
 ```
 
 > 构建需要 JDK 17、Android SDK（compileSdk 35、buildTools 34.0.0）和 8 GB 以上 Gradle 堆内存。首次构建会下载依赖并编译 llama.cpp JNI，请保持联网。
@@ -47,35 +47,29 @@
 |---|---|
 | Android 版本 | 7.0 及以上（minSdk 24） |
 | CPU 架构 | 仅 `arm64-v8a` |
-| 内存建议 | 中文版 3 GB+，英文版 4 GB+ |
-| 存储空间 | 中文版约 330 MB，英文版约 630 MB（安装后模型会再复制一份到内部存储） |
+| 内存建议 | 4 GB+（推荐 6 GB 以上） |
+| 存储空间 | 安装包约 1.1 GB，安装后模型会再复制一份到内部存储，共需约 2.3 GB 空闲空间 |
 
 ## 三、模型文件（不入 Git，需自行放置）
 
 App 默认在本地运行 llama.cpp，模型以 `.gguf` 格式放在 assets 里。模型文件较大，已用 `.gitignore` 排除，不会进入仓库。
 
-### 中文版
+### 内置模型（中文版与英文版共用）
 
-- 模型：`Qwen2.5-0.5B-Instruct-IQ3_M.gguf`
-- 目标路径：`app/src/main/assets/models/qwen2.5-0.5b-instruct-iq3_m.gguf`
-- 大小：约 330 MB
-- 下载来源（ModelScope）：[bartowski/Qwen2.5-0.5B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Qwen2.5-0.5B-Instruct-GGUF)
+- 模型：`qwen3-1.7b-instruct-q4_k_m.gguf`
+- 中文版路径：`app/src/main/assets/models/qwen3-1.7b-instruct-q4_k_m.gguf`
+- 英文版路径：`app-en/src/main/assets/models/qwen3-1.7b-instruct-q4_k_m.gguf`
+- 大小：约 1.1 GB
+- 下载来源（hf-mirror）：[PatnaikAshish/Qwen3-1.7B-Instruct-Q4_K_M-GGUF](https://hf-mirror.com/PatnaikAshish/Qwen3-1.7B-Instruct-Q4_K_M-GGUF)
 
-### 英文版
-
-- 模型：`Llama-3.2-1B-Instruct-IQ3_M.gguf`
-- 目标路径：`app-en/src/main/assets/models/llama-3.2-1b-instruct-iq3_m.gguf`
-- 大小：约 630 MB
-- 下载来源（ModelScope）：[bartowski/Llama-3.2-1B-Instruct-GGUF](https://www.modelscope.cn/models/bartowski/Llama-3.2-1B-Instruct-GGUF)
-
-> 两个模型均小于 Android 2 GB 单资源上限，直接放入 assets 即可，无需分片。
+> 该模型文件已加入 `.gitignore`，不会进入 Git。直接放入 assets 即可，无需分片。
 
 ## 四、AI 解读与 AI 对话
 
 - AI 解读默认开启，掷骰后会自动加载本地模型并生成 AI 综合段。
-- 首次运行需要等待模型从 assets 复制到手机内部存储（约 20 秒~1 分钟，视模型大小而定）。
+- 打开 App 即自动准备本地模型，无需用户手动配置或下载。
+- 首次运行需要等待模型从 assets 复制到手机内部存储（约 30 秒~2 分钟，视设备而定）。
 - AI 对话窗口标题栏可点击收起/展开，方便在竖屏长页面中腾出空间。
-- 顶部「AI 配置」选项卡可切换本地模型与外接 OpenAI 兼容 API，也可关闭 AI 解读。
 
 ## 五、自定义规则
 
@@ -156,14 +150,15 @@ cp -r astro-dice/. /root/.picoclaw/workspace/skills/astro-dice/
 ```
 app/src/main/
 ├── assets/rules.json                   ← 中文版解读规则（改这里）
-├── assets/models/qwen2.5-0.5b-instruct-iq3_m.gguf
+├── assets/models/qwen3-1.7b-instruct-q4_k_m.gguf
 ├── java/com/astrodice/app/             ← Java 源码（与 app-en 共享）
 └── res/                                ← 界面布局、颜色、图标
 app-en/src/main/
 ├── assets/rules_en.json                ← 英文版规则（当前为中文拷贝，需翻译）
-├── assets/models/llama-3.2-1b-instruct-iq3_m.gguf
+├── assets/models/qwen3-1.7b-instruct-q4_k_m.gguf
 └── res/values-en/strings.xml           ← 英文界面字符串
 libllama/                               ← llama.cpp JNI 桥接模块
+tools/distill/                          ← AstroDice 专用模型蒸馏脚本
 astro-dice/                             ← PicoClaw 技能插件（目录名 = 技能名）
 ├── SKILL.md
 ├── scripts/roll_dice.sh

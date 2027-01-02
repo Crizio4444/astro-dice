@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-- **安卓 App**（`app/`，Java、单 Activity `MainActivity.java` 约 950 行）：掷行星·星座·宫位三颗骰子，按「一条河」流水十二境体系生成解读；掷骰后本地规则解读先显示，再调 Moonshot（Kimi）API 生成 AI 综合段自动替换（失败则保留本地结果）。
+- **安卓 App**（`app/`，Java、单 Activity `MainActivity.java`）：掷行星·星座·宫位三颗骰子，按「一条河」流水十二境体系生成解读；掷骰后本地规则解读先显示，再由内置本地模型（llama.cpp + Qwen3-1.7B-Instruct Q4_K_M）生成 AI 综合段自动追加（失败则保留本地结果）。另有独立英文版模块 `app-en/`，共用同一份 Java 代码与模型文件，仅界面语言与 system prompt 不同。
 - **PicoClaw 技能插件**（`astro-dice/`）：与 App 共用同一套规则，用 node 脚本掷骰输出五段（骰面/关键词/庙旺/相位/综合），纯本地、**不再调 AI**（AI 综合由宿主 AI 按 SKILL.md 的呈现规则撰写）。
 - 两套代码各自独立实现同一套解读逻辑（Java 端与 node 端的 dignity/相位/综合算法必须语义一致），共享的唯一数据是 `rules.json`。
 
@@ -30,19 +30,20 @@ astro-dice/scripts/roll_dice.sh [问题]    # 插件入口包装脚本（须可�
 - 行星集合固定为 12 个：太阳 月亮 水星 金星 火星 木星 土星 天王星 海王星 冥王星 莉莉丝 普里阿普斯（含莉莉丝/普里阿普斯，不是南北交点；两者在 dignity 表中为空对象）。这三个名字列表（PLANETS/SIGNS/相位表）在 `MainActivity.java:40-57` 和 `roll.js:9-13` 各硬编码一份，语义必须一致。
 - 相位按天然对应（白羊↔1宫……双鱼↔12宫）取 `(宫位 - 星座序) mod 12`，0°合/30°邻/60°六合/90°刑/120°拱/150°梅花/180°冲。
 
-## 配置与密钥（都不入库）
+## 配置与构建
 
-- `local.properties`（gitignored）注入构建期默认值：`moonshot.api.key`、`moonshot.model`（默认 kimi-k2.6）、release 签名口令（`keystore.store.password` / `keystore.key.alias` / `keystore.key.password`，keystore 文件 `astrodice.keystore` 在仓库根、已 gitignore，缺它时只能打 debug 包）。
-- 这些值经 `buildConfigField` 变成 `BuildConfig.MOONSHOT_API_KEY / MOONSHOT_MODEL`；运行时用户在 App 内「AI 设置」卡片改的配置存 SharedPreferences（`astro_dice_prefs`），优先级高于 BuildConfig。
-- 未配置 key 时 App 只输出本地规则综合，其余功能不受影响——改代码时不要破坏这条回退路径。
+- `local.properties`（gitignored）只注入 release 签名口令（`keystore.store.password` / `keystore.key.alias` / `keystore.key.password`），keystore 文件 `astrodice.keystore` 在仓库根、已 gitignore，缺它时只能打 debug 包。
+- AI 已完全离线：内置模型文件由 `BuildConfig.DEFAULT_MODEL` 指定，首次运行时会从 `assets/models/` 释放到 `files/models/` 并加载。App 内不再提供远程 API 配置入口。
+- 本地模型失败时 App 只输出本地规则综合，其余功能不受影响——不要破坏这条回退路径。
 
 ## 代码风格与架构
 
 - App 是纯 Java 17、**无 AndroidX**（`android.useAndroidX=false`）、无第三方依赖，只用 `android.app.Activity` + 原生 widget 和 `org.json`。网络用 `HttpURLConnection` 手写，线程用 `Handler`/`Runnable`，不要引入 OkHttp/Room 之类。
 - UI 全部在 `res/layout/activity_main.xml`（一个 378 行的 ScrollView 大布局）+ `res/drawable/` 几个 shape XML；主题见 `res/values/themes.xml`，整体黑白主题。字符串基本硬编码在 Java/布局里，`strings.xml` 没什么内容。
 - 解读引擎：启动时 `loadRules()` 校验 rules.json 并预建查表缓存（planetMap/signMap/houseMap、12×12 庙旺矩阵、12×12 相位矩阵），之后掷骰全流程查表取数，不要在热路径上重新解析 JSON。
-- 掷骰随机性分两层（`MainActivity.java:73-74`）：滚动动画的换面用普通 `Random`（纯视觉），**最终结果在动画停定那一刻用 `SecureRandom` 一次性抽 1~1728 再拆成三颗骰**——不要在点击瞬间预抽。动画减速节奏：间隔 70ms 起逐帧 +9ms 至 160ms 封顶。
-- AI 请求参数：system prompt 硬编码在 `MainActivity.java:59`（AI_SYSTEM）、`thinking` 关闭、`max_tokens` 400、超时 10s/25s；插件端的 AI 调用已按 commit 3c7976a 回退删除，不要恢复。
+- 掷骰随机性分两层：滚动动画的换面用普通 `Random`（纯视觉），**最终结果在动画停定那一刻用 `SecureRandom` 一次性抽 1~1728 再拆成三颗骰**——不要在点击瞬间预抽。动画减速节奏：间隔 70ms 起逐帧 +9ms 至 160ms 封顶。
+- AI 请求参数：system prompt 按中英文分别构建，`max_tokens` 默认 128，调用 `LocalAiClient` 经 llama.cpp JNI 在本地生成；插件端的 AI 调用已按 commit 3c7976a 回退删除，不要恢复。
+- 本地模型文件：`app/src/main/assets/models/` 与 `app-en/src/main/assets/models/` 中的 `.gguf` 由 `BuildConfig.DEFAULT_MODEL` 指定，已加入 `.gitignore` 不进入版本库。
 - 历史记录存 SharedPreferences（上限 100 条），AI 综合返回后写回对应条目并标 ✦AI；点历史条目可还原骰面。
 
 ## 文档与术语
