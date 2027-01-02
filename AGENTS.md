@@ -1,33 +1,28 @@
 # AGENTS.md — 占星骰子 AstroDice
 
-帮助后续 agent 在本仓库高效工作的非显性知识。项目本身很小（一个单 Activity 安卓 App + 一个 PicoClaw 技能插件），但有几处容易踩坑的约定。
+本指南记录中英文安卓应用共用的开发与维护约定。
 
 ## 项目概况
 
 - **安卓 App**（`app/`，Java、单 Activity `MainActivity.java`）：掷行星·星座·宫位三颗骰子，按「一条河」流水十二境体系生成解读；掷骰后本地规则解读先显示，再由内置本地模型（llama.cpp + Qwen3-1.7B-Instruct Q4_K_M）生成 AI 综合段自动追加（失败则保留本地结果）。另有独立英文版模块 `app-en/`，共用同一份 Java 代码与模型文件，仅界面语言与 system prompt 不同。
-- **PicoClaw 技能插件**（`astro-dice/`）：与 App 共用同一套规则，用 node 脚本掷骰输出五段（骰面/关键词/庙旺/相位/综合），纯本地、**不再调 AI**（AI 综合由宿主 AI 按 SKILL.md 的呈现规则撰写）。
-- 两套代码各自独立实现同一套解读逻辑（Java 端与 node 端的 dignity/相位/综合算法必须语义一致），共享的唯一数据是 `rules.json`。
 
 ## 关键命令
 
 ```bash
 ./gradlew assembleDebug    # 打 debug APK → app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease  # 打签名 release 包（需要 astrodice.keystore + local.properties 口令）
-node astro-dice/scripts/roll.js --check   # 校验 rules.json 结构（改完规则文件必跑）
-node astro-dice/scripts/roll.js [问题]    # 命令行掷骰
-astro-dice/scripts/roll_dice.sh [问题]    # 插件入口包装脚本（须可执行，任意工作目录可调用）
 ```
 
 - 构建需要 JDK 17 与 Android SDK（compileSdk 35、buildTools 34.0.0、AGP 8.5.2、Gradle 8.7 wrapper），首次构建需联网下载依赖。
-- **本仓库没有测试、没有 lint 配置**。改动 rules.json 后的验证手段就是 `roll.js --check`；App 启动时也会做同样的校验（缺条目 / dignity 含未知星座 / overrides 键格式错），不合法会 toast 具体原因并回退内置简版规则，而不是崩溃。
+- **本仓库没有测试、没有 lint 配置**。App 启动时会校验规则（缺条目 / dignity 含未知星座 / overrides 键格式错），不合法会 toast 具体原因并回退内置简版规则，而不是崩溃。
 
-## 最重要的约定：两份 rules.json 必须同步
+## 安卓规则文件
 
-`app/src/main/assets/rules.json` 与 `astro-dice/assets/rules.json` 是**内容相同的两份拷贝**（解读文案属于作者保密内容，只存在这里）。改其中一份必须同步另一份，git 历史里一直是成对修改的。校验器只检查结构，不检查两份是否一致——改完请 diff 确认。
+中文版读取 `app/src/main/assets/rules.json`，英文版读取 `app-en/src/main/assets/rules_en.json`。两版共用 Java 解读引擎。
 
 - `rules.json` 顶层键：`version`（当前 5）、`planets`（12）、`signs`（12）、`houses`（键是字符串 `"1"`~`"12"`）、`dignity`、`dignityNotes`、`aspectNotes`、`template`（带 `{planet}` 等占位符）、`overrides`。
 - overrides 键格式：`行星|星座|N宫`，如 `"月亮|巨蟹座|4宫"`。
-- 行星集合固定为 12 个：太阳 月亮 水星 金星 火星 木星 土星 天王星 海王星 冥王星 莉莉丝 普里阿普斯（含莉莉丝/普里阿普斯，不是南北交点；两者在 dignity 表中为空对象）。这三个名字列表（PLANETS/SIGNS/相位表）在 `MainActivity.java:40-57` 和 `roll.js:9-13` 各硬编码一份，语义必须一致。
+- 行星集合固定为 12 个：太阳 月亮 水星 金星 火星 木星 土星 天王星 海王星 冥王星 莉莉丝 普里阿普斯（含莉莉丝/普里阿普斯，不是南北交点；两者在 dignity 表中为空对象）。
 - 相位按天然对应（白羊↔1宫……双鱼↔12宫）取 `(宫位 - 星座序) mod 12`，0°合/30°邻/60°六合/90°刑/120°拱/150°梅花/180°冲。
 
 ## 配置与构建
@@ -49,13 +44,13 @@ astro-dice/scripts/roll_dice.sh [问题]    # 插件入口包装脚本（须可�
 
 ## 文档与术语
 
-- 说明文档（README、SKILL）遵循「内容保密」原则：只写字段结构和用法，**不展开 rules.json 里的具体意象与断语文案**；也别在提交信息或注释里泄露。
+- 说明文档遵循「内容保密」原则：只写字段结构和用法，**不展开 rules.json 里的具体意象与断语文案**；也别在提交信息或注释里泄露。
 - 术语已统一为「流水十二境 / 第N境」（早前叫「十二程」，见 commit 8fcfd02），新内容不要混用旧词。
 - 文案语言：界面、文档、提交信息均为简体中文。
 - 提交信息风格（参考 `git log`）：单行完整中文句，概括「做了什么 + 为什么/效果」，常含具体细节（字号、色值、参数）。
 
 ## 修改清单
 
-- 改解读文案 → 两份 rules.json + `node astro-dice/scripts/roll.js --check`。
-- 改掷骰/解读逻辑 → Java 与 roll.js 同步对齐（含内置兜底断语 DEFAULT_DIGNITY_NOTES/DEFAULT_ASPECT_NOTES 两处）。
+- 改解读文案 → 更新对应语言的规则文件，重新打包并启动该版本确认规则通过校验。
+- 改掷骰或解读逻辑 → 检查共用 Java 实现对中英文版本的影响。
 - 改界面 → `activity_main.xml` + `MainActivity.java` 的 findViewById 段一起改。
