@@ -111,11 +111,25 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
     {
         const llama_vocab* vocab = llama_model_get_vocab(g_session.model);
 
+        // Tokenize prompt first so we can size the context by tokens, not bytes
+        std::vector<llama_token> tokens;
+        tokens.resize(prompt.size() + 16);
+        int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
+        if (n_tokens < 0) {
+            tokens.resize(-n_tokens);
+            n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
+        }
+        if (n_tokens < 0) {
+            error = "Failed to tokenize prompt";
+            goto finish;
+        }
+        tokens.resize(n_tokens);
+
         int n_threads = std::min((int)std::thread::hardware_concurrency(), 6);
         if (n_threads < 1) n_threads = 6;
 
         llama_context_params cparams = llama_context_default_params();
-        int requestedCtx = std::max(g_session.n_ctx, (int)prompt.size() + maxTokens + 64);
+        int requestedCtx = std::max(g_session.n_ctx, n_tokens + maxTokens + 64);
         if (requestedCtx > 4096) requestedCtx = 4096;  // cap to avoid runaway allocation
         cparams.n_ctx = requestedCtx;
         cparams.n_batch = g_session.n_batch;
@@ -129,20 +143,6 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
             error = "Failed to create llama context";
             goto finish;
         }
-
-        // Tokenize prompt
-        std::vector<llama_token> tokens;
-        tokens.resize(prompt.size() + 16);
-        int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
-        if (n_tokens < 0) {
-            tokens.resize(-n_tokens);
-            n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, false);
-        }
-        if (n_tokens < 0) {
-            error = "Failed to tokenize prompt";
-            goto finish;
-        }
-        tokens.resize(n_tokens);
 
         // Build sampler: top-k -> top-p -> repeat penalty -> temperature -> dist
         sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -175,6 +175,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
             int ret = llama_decode(ctx, batch);
             llama_batch_free(batch);
             if (ret != 0) {
+                LOGE("Failed to decode prompt: ret=%d, n_tokens=%d, n_ctx=%d", ret, n_tokens, llama_n_ctx(ctx));
                 error = "Failed to decode prompt";
                 goto finish;
             }
@@ -189,6 +190,11 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
         // Generate tokens
         for (int i = 0; i < maxTokens && !g_session.stop; ++i) {
             llama_token new_token_id = llama_sampler_sample(sampler, ctx, -1);
+            if (new_token_id < 0) {
+                LOGE("Sampler returned invalid token: %d", new_token_id);
+                error = "Sampler returned invalid token";
+                goto finish;
+            }
 
             if (llama_vocab_is_eog(vocab, new_token_id)) {
                 break;
@@ -220,6 +226,7 @@ Java_com_astrodice_app_LlamaBridge_nativeGenerate(
             int ret = llama_decode(ctx, batch);
             llama_batch_free(batch);
             if (ret != 0) {
+                LOGE("Failed to decode generation token: ret=%d, n_cur=%d, n_ctx=%d", ret, n_cur, llama_n_ctx(ctx));
                 error = "Failed to decode generation token";
                 goto finish;
             }
